@@ -41,6 +41,30 @@ export function Button({ variant = 'secondary', className = '', ...props }: Reac
   return <button type="button" className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`} {...props} />
 }
 
+/** Pulsante con menu a tendina (per esempio "Esporta turni ▾"). */
+export function MenuButton({ label, items }: { label: ReactNode; items: { label: string; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <Button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+        {label}
+        <svg viewBox="0 0 20 20" className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M5 8l5 5 5-5" /></svg>
+      </Button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden />
+          <div role="menu" className="absolute right-0 z-50 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+            {items.map((it) => (
+              <button key={it.label} role="menuitem" type="button" onClick={() => { setOpen(false); it.onClick() }}
+                className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100">{it.label}</button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function NumberField({ label, value, onChange, step = 0.01, min, max, suffix, hint }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; hint?: ReactNode }) {
   return (
     <label className="block">

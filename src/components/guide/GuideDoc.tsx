@@ -301,9 +301,9 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
           <div className="rounded-xl bg-white p-3.5 ring-1 ring-inset ring-slate-200">
             <div className="mb-3 text-sm font-semibold text-slate-900">In automatico</div>
             <Steps items={[
-              ['Scegli il periodo', 'Un mese, Tutto oppure Da – A.'],
+              ['Scegli il periodo', 'Dal menu Periodo: all\'apertura c\'è il mese corrente; poi un altro mese, Tutto il periodo oppure Da – A.'],
               ['Fissa con la puntina i turni già decisi'],
-              [<UiBtn key="a" variant="primary" small>Auto-compila (mantiene i bloccati)</UiBtn>, 'Riempie gli slot rispettando regole e disponibilità.'],
+              [<UiBtn key="a" variant="primary" small>Auto-compila</UiBtn>, 'Riempie gli slot rispettando regole e disponibilità; mantiene i turni con la puntina e quelli dei giorni erogati.'],
             ]} />
           </div>
           <div className="rounded-xl bg-white p-3.5 ring-1 ring-inset ring-slate-200">
@@ -322,9 +322,9 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
         </div>
         <List items={[
           <><Ui>Svuota periodo</Ui> toglie le assegnazioni del periodo, ma lascia i turni con la puntina e quelli dei giorni erogati.</>,
-          <><Ui>Blocca giorni del periodo</Ui> e <Ui>Sblocca giorni del periodo</Ui> applicano il lucchetto a tutto il periodo scelto.</>,
+          <><Ui>Blocca giorni</Ui> e <Ui>Sblocca giorni</Ui> applicano o tolgono il lucchetto su tutto il periodo scelto.</>,
           'Regole sempre rispettate: un solo slot al giorno nel weekend e nei festivi, niente turni in giorni adiacenti, al massimo 2 turni a settimana e 4 al mese, dopo un weekend o festivo niente weekend o festivi la settimana successiva.',
-          <>In alto a destra: <Ui>Esporta turni (Excel)</Ui> e <Ui>Esporta turni (PDF)</Ui>.</>,
+          <>In alto a destra: <Ui>Esporta turni ▾</Ui>, in Excel o in PDF.</>,
         ]} />
       </>,
     },
@@ -392,7 +392,7 @@ function noticesSection(): Sec {
   return {
     key: 'avvisi', title: 'Avvisa chi ha cambiato turno',
     body: <>
-      <P>Quando cambi dei turni già decisi, avvisa le persone coinvolte con <UiBtn variant="primary" small>Comunica i cambi</UiBtn>, in alto a destra nel Calendario. Il numero sul pulsante dice quante persone sono da avvisare.</P>
+      <P>Quando cambi dei turni già decisi, avvisa le persone coinvolte con <UiBtn variant="primary" small>Comunica i cambi</UiBtn>, a destra nella barra del Calendario, che resta visibile mentre scorri. Quando c'è qualcuno da avvisare il pulsante è arancione, pulsa e dice quante persone sono («2 da avvisare»).</P>
       <Steps items={[
         ['Apri Comunica i cambi', 'Per ogni persona vedi i turni nuovi e quelli tolti rispetto a quanto le è già stato comunicato.'],
         [<><Ui>Apri in Outlook</Ui></>, 'La mail si apre già scritta dalla tua casella: destinatario, oggetto e testo. Controllala e premi Invia.'],
@@ -603,7 +603,7 @@ function viewer(c: GuideCtx): Sec[] {
     },
     {
       key: 'esportare', title: 'Esportare i turni',
-      body: <P>In alto a destra del calendario: <Ui>Esporta turni (Excel)</Ui> o <Ui>Esporta turni (PDF)</Ui>, scegliendo il periodo.</P>,
+      body: <P>In alto a destra del calendario: <Ui>Esporta turni ▾</Ui>, in Excel o in PDF, scegliendo il periodo.</P>,
     },
     mineSection(),
   ]

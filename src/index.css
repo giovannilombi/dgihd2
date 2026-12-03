@@ -31,6 +31,24 @@ details[open] > summary .chev { transform: rotate(90deg); }
   .guide-in, .guide-fade { animation: none; }
 }
 
+/* Cambi turno da comunicare: un alone ambra pulsa intorno al pulsante e la freccia spinge in avanti. */
+@keyframes notice-ring {
+  0% { box-shadow: 0 0 0 0 rgb(245 158 11 / 0.6); }
+  70% { box-shadow: 0 0 0 10px rgb(245 158 11 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(245 158 11 / 0); }
+}
+@keyframes notice-arrow {
+  0%, 55%, 100% { transform: translateX(0); }
+  70% { transform: translateX(3px); }
+  85% { transform: translateX(0); }
+}
+.notice-attention { animation: notice-ring 1.6s ease-out infinite; }
+.notice-attention .notice-arrow { animation: notice-arrow 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .notice-attention, .notice-attention .notice-arrow { animation: none; }
+  .notice-attention { box-shadow: 0 0 0 3px rgb(245 158 11 / 0.45); }
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: #fff; }

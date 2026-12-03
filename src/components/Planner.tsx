@@ -38,6 +38,8 @@ interface Props {
   dayActions?: DayActions
   /** Stato degli interventi del turno (chip): solo per chi legge il consuntivo. */
   ivChip?: (slotId: string) => ShiftChipInfo | null
+  /** Persone con cambi turno da comunicare (chi modifica il calendario): pulsante nella barra fissa. */
+  notices?: { count: number; onOpen: () => void }
 }
 
 export interface DayActions {
@@ -82,7 +84,7 @@ function MonthBanner({ label, st, heading }: { label: string; st: { covered: num
   )
 }
 
-export function Planner({ people, assignments, params, excludedDays, pinned, onChange, onToggleDay, onTogglePin, onSetDaysExcluded, readOnly = false, simple = false, autofill, serverChecks = null, serverChecksState = 'off', days = {}, dayActions, ivChip }: Props) {
+export function Planner({ people, assignments, params, excludedDays, pinned, onChange, onToggleDay, onTogglePin, onSetDaysExcluded, readOnly = false, simple = false, autofill, serverChecks = null, serverChecksState = 'off', days = {}, dayActions, ivChip, notices }: Props) {
   const pinnedSet = new Set(pinned)
   // Turni che auto-compilazione e "Svuota" non toccano: bloccati con la puntina o di giorni erogati
   const fixedSet = new Set([...pinned, ...lockedSlots(days, assignments)])
@@ -91,7 +93,8 @@ export function Planner({ people, assignments, params, excludedDays, pinned, onC
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t) }, [])
   const today = romeToday(now)
-  const [range, setRange] = useState<RangeMode>('all')
+  // All'apertura il mese corrente (se è nel periodo pianificato), altrimenti tutto il periodo
+  const [range, setRange] = useState<RangeMode>(() => { const m = romeToday().slice(0, 7); return HORIZON_MONTHS.includes(m) ? m : 'all' })
   const [customFrom, setCustomFrom] = useState(HORIZON_START)
   const [customTo, setCustomTo] = useState(HORIZON_END)
   const [focus, setFocus] = useState<string | null>(null)
@@ -200,11 +203,14 @@ export function Planner({ people, assignments, params, excludedDays, pinned, onC
     <div>
       {/* Barra del periodo: resta fissa sotto l'intestazione mentre si scorre il calendario (da schermi medi in su). */}
       <div ref={setBar} className={`no-print -mx-5 -mt-3 flex flex-wrap items-center gap-3 bg-white px-5 py-3 lg:sticky lg:top-[var(--app-header-h,57px)] lg:z-30 ${barStuck ? 'border-b border-slate-200 shadow-sm' : ''}`}>
-        <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-0.5 text-sm" role="tablist" aria-label="Periodo">
-          {([['all', 'Tutto'], ...HORIZON_MONTHS.map((m) => [m, monthLabel(m)]), ['custom', 'Da – A']] as [string, string][]).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={range === k} onClick={() => setRange(k)} className={`rounded-md px-3 py-1.5 font-medium ${range === k ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{l}</button>
-          ))}
-        </div>
+        <label className="flex items-center gap-2 text-sm text-slate-600"><span className="max-xl:sr-only">Periodo</span>
+          <select value={range} onChange={(e) => setRange(e.target.value)}
+            className="h-8 rounded-lg bg-slate-100 pl-3 pr-8 text-sm font-medium text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+            <option value="all">Tutto il periodo</option>
+            {HORIZON_MONTHS.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+            <option value="custom">Da – A</option>
+          </select>
+        </label>
         {range === 'custom' && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="flex items-center gap-1.5 text-slate-600">Da
@@ -216,19 +222,36 @@ export function Planner({ people, assignments, params, excludedDays, pinned, onC
             {!customOk && <span className="text-xs text-red-700">La data di fine è precedente a quella di inizio: mostro tutto il periodo.</span>}
           </div>
         )}
-        {!readOnly && <Button variant="primary" onClick={runAutofill} disabled={!active.length || busy}>{busy ? 'Auto-compilazione in corso…' : 'Auto-compila (mantiene i bloccati)'}</Button>}
+        {!readOnly && <Button variant="primary" onClick={runAutofill} disabled={!active.length || busy} title="Riempie gli slot del periodo; mantiene i turni bloccati con la puntina e quelli dei giorni erogati">{busy ? 'Auto-compilazione…' : 'Auto-compila'}</Button>}
         {!readOnly && <Button variant="danger" onClick={clearRange}>Svuota periodo</Button>}
-        {!readOnly && blockedInRange > 0 && <Button onClick={() => onSetDaysExcluded(daysInRange(from, to), false)} title="Rende richiesti tutti i giorni del periodo selezionato">Sblocca giorni del periodo</Button>}
-        {!readOnly && blockedInRange < daysInRange(from, to).length && <Button onClick={() => onSetDaysExcluded(daysInRange(from, to), true)} title="Segna come non richiesti tutti i giorni del periodo selezionato">Blocca giorni del periodo</Button>}
+        {!readOnly && blockedInRange < daysInRange(from, to).length && <Button onClick={() => onSetDaysExcluded(daysInRange(from, to), true)} title="Segna come non richiesti tutti i giorni del periodo selezionato">Blocca giorni</Button>}
+        {!readOnly && blockedInRange > 0 && <Button onClick={() => onSetDaysExcluded(daysInRange(from, to), false)} title="Rende richiesti tutti i giorni del periodo selezionato">Sblocca giorni</Button>}
         {readOnly && <Badge tone="slate">Sola lettura</Badge>}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
-          {pinnedInRange > 0 && <Badge tone="blue"><PinIcon filled className="h-3 w-3" /> {pinnedInRange} {pinnedInRange === 1 ? 'turno bloccato' : 'turni bloccati'}{pinned.filter(inRange).length < pinnedInRange ? ' o erogati' : ''}</Badge>}
-          {blockedInRange > 0 && <Badge tone="slate"><LockIcon className="h-3 w-3" /> {blockedInRange} {blockedInRange === 1 ? 'giorno non richiesto' : 'giorni non richiesti'}</Badge>}
           {visibleSlots.length === 0
             ? <Badge tone="slate">Nessun turno richiesto</Badge>
-            : <Badge tone={covered === visibleSlots.length ? 'green' : covered ? 'amber' : 'red'}>{covered}/{visibleSlots.length} slot coperti</Badge>}
+            : <Badge tone={covered === visibleSlots.length ? 'green' : covered ? 'amber' : 'red'}
+                title={[pinnedInRange ? `${pinnedInRange} ${pinnedInRange === 1 ? 'turno bloccato' : 'turni bloccati'}${pinned.filter(inRange).length < pinnedInRange ? ' o erogati' : ''}` : '', blockedInRange ? `${blockedInRange} ${blockedInRange === 1 ? 'giorno non richiesto' : 'giorni non richiesti'}` : ''].filter(Boolean).join(' · ') || undefined}>
+                {covered}/{visibleSlots.length} coperti
+              </Badge>}
           {Object.keys(conflicts).length > 0 && <Badge tone="red">{Object.keys(conflicts).length} conflitti</Badge>}
           {!simple && serverChecksState === 'error' && <Badge tone="amber" title="Gli importi calcolati sul server (persone con RAL Q/) non sono al momento disponibili: verranno ricalcolati alla prossima modifica">Calcolo sul server non riuscito</Badge>}
+          {notices && (notices.count > 0 ? (
+            <div className="notice-attention flex h-8 items-stretch overflow-hidden rounded-lg ring-1 ring-inset ring-amber-500">
+              <span className="flex items-center gap-1.5 bg-amber-100 px-2.5 text-[13px] font-semibold text-amber-900" title={`${notices.count} ${notices.count === 1 ? 'persona' : 'persone'} da avvisare`}>
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="8" cy="7" r="3" /><path d="M2.5 16c.8-2.8 3-4.3 5.5-4.3s4.7 1.5 5.5 4.3" /><circle cx="15" cy="6" r="2.2" /></svg>
+                {notices.count}<span className="max-xl:sr-only">da avvisare</span>
+              </span>
+              <button type="button" onClick={notices.onOpen}
+                className="flex items-center gap-1.5 bg-amber-700 px-3 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
+                Comunica i cambi
+                <svg viewBox="0 0 20 20" className="notice-arrow h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 10h10" /><path d="M11 6l4 4-4 4" /></svg>
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={notices.onOpen} title="Nessun cambio turno da comunicare"
+              className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-500/20 hover:bg-slate-200">Nessuno da avvisare</button>
+          ))}
         </div>
         {monthBand && (
           <div ref={setBand} aria-hidden="true" className="absolute top-[calc(100%+1px)] bg-white pb-2" style={{ left: monthBand.left, width: monthBand.width }}>

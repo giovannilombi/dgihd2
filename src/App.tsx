@@ -16,7 +16,7 @@ import { createTurnistaAccount, type Credential } from './lib/accounts'
 import { useAccounts } from './lib/useAccounts'
 import { UsersPage } from './components/UsersPage'
 import { TeamPanel } from './components/TeamPanel'
-import { Button, Section } from './components/ui'
+import { Button, MenuButton, Section } from './components/ui'
 import { useAuth, verifyOwnPassword } from './lib/useAuth'
 import { useRemoteData, type SyncStatus } from './lib/useRemoteData'
 import { useHeightVar } from './lib/useStickyBar'
@@ -306,18 +306,12 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
     ),
     planner: (
       <Section id="planner" title={`Pianificatore calendario ${HORIZON_LABEL}`} subtitle="Le persone che violerebbero un vincolo sono disabilitate nel menu; il pannello a destra spiega il motivo esatto."
-        actions={<>
-          {editable && <Button variant={noticeChanges.length ? 'primary' : 'secondary'} onClick={() => setNoticesOpen(true)}
-            title="Prepara in Outlook le mail per le persone i cui turni sono cambiati">
-            Comunica i cambi{noticeChanges.length ? ` (${noticeChanges.length})` : ''}
-          </Button>}
-          <Button onClick={() => setExportFormat('xlsx')}>Esporta turni (Excel)</Button>
-          <Button onClick={() => setExportFormat('pdf')}>Esporta turni (PDF)</Button>
-        </>}>
+        actions={<MenuButton label="Esporta turni" items={[{ label: 'Excel', onClick: () => setExportFormat('xlsx') }, { label: 'PDF', onClick: () => setExportFormat('pdf') }]} />}>
         <Planner readOnly={!editable} simple={role === 'viewer' || role === 'pm'} people={data.people} assignments={data.assignments} params={data.params} excludedDays={data.excludedDays} pinned={data.pinned}
           onChange={(assignments) => setData((d) => ({ ...d, assignments }))} onToggleDay={toggleDay}
           autofill={autofill} serverChecks={serverChecks} serverChecksState={serverChecksState}
           onSetDaysExcluded={setDaysExcluded} days={days} dayActions={dayActions} ivChip={role === 'viewer' ? undefined : ivChip}
+          notices={editable && noticesReady ? { count: noticeChanges.length, onOpen: () => setNoticesOpen(true) } : undefined}
           onTogglePin={(sid) => setData((d) => ({ ...d, pinned: d.pinned.includes(sid) ? d.pinned.filter((x) => x !== sid) : [...d.pinned, sid] }))} />
       </Section>
     ),
