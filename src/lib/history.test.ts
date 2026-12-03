@@ -110,3 +110,11 @@ describe('attività', () => {
     })
   })
 })
+
+describe('avvisi dei cambi', () => {
+  it('nello Storico con persona e turni', () => {
+    const base = { key: 'k', at: '2026-12-02T09:00:00Z', userName: 'Paolo', day: null, slot: null, personName: 'Mario Rossi', start: null, end: null, note: '+ Lun 7 Dic · Notte' }
+    expect(describeActivity({ ...base, kind: 'notice' })).toEqual({ title: 'Cambi turno comunicati via mail a Mario Rossi', detail: '+ Lun 7 Dic · Notte' })
+    expect(describeActivity({ ...base, kind: 'notice_skip' }).title).toBe('Cambi turno segnati come già comunicati a Mario Rossi (senza mail)')
+  })
+})

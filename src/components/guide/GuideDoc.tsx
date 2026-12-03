@@ -328,6 +328,7 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
         ]} />
       </>,
     },
+    noticesSection(),
     {
       key: 'erogato', title: 'Erogato e consuntivo',
       body: <>
@@ -384,6 +385,28 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
     ...(gov ? [historySection(c, false)] : []),
     mineSection(),
   ]
+}
+
+/** Avvisare i turnisti dei cambi (chi modifica il calendario). */
+function noticesSection(): Sec {
+  return {
+    key: 'avvisi', title: 'Avvisa chi ha cambiato turno',
+    body: <>
+      <P>Quando cambi dei turni già decisi, avvisa le persone coinvolte con <UiBtn variant="primary" small>Comunica i cambi</UiBtn>, in alto a destra nel Calendario. Il numero sul pulsante dice quante persone sono da avvisare.</P>
+      <Steps items={[
+        ['Apri Comunica i cambi', 'Per ogni persona vedi i turni nuovi e quelli tolti rispetto a quanto le è già stato comunicato.'],
+        [<><Ui>Apri in Outlook</Ui></>, 'La mail si apre già scritta dalla tua casella: destinatario, oggetto e testo. Controllala e premi Invia.'],
+        [<><Ui>Segna come avvisata</Ui></>, 'Torna nell\'app e registra l\'avviso. Se la persona lo sa già (per esempio a voce), usa Già avvisata: nessuna mail.'],
+      ]} />
+      <List items={[
+        'Nessuna mail parte da sola: decidi tu quando avvisare, anche dopo vari tentativi.',
+        'Contano i cambi netti: un turno cambiato e poi rimesso com\'era prima di avvisare non genera nulla.',
+        'Contano solo i turni non ancora iniziati, nei giorni non erogati.',
+        'La mail contiene solo i turni della persona, senza nomi di colleghi, e invita a rivolgersi al proprio referente in caso di problemi.',
+        <>In Outlook sul web usa <Ui>Outlook sul web</Ui>; se il testo non compare tutto, <Ui>Copia testo</Ui> e incollalo.</>,
+      ]} />
+    </>,
+  }
 }
 
 /* ---------- HR ---------- */
@@ -598,7 +621,7 @@ function historySection(c: GuideCtx, admin: boolean): Sec {
       <Table head={['Pagina', 'Cosa trovi']} rows={[
         [<Ui key="t">Turni</Ui>, <>Ogni assegnazione, sostituzione, puntina e giorno non richiesto. Due viste: <Ui>Per persona</Ui> (le sessioni di modifica, una dopo l'altra) e <Ui>Per turno</Ui> (la storia di ogni singolo turno).</>],
         [<Ui key="d">Dati e parametri</Ui>, 'Parametri, persone aggiunte, modificate o eliminate, team, account e impostazioni: il valore prima e dopo.'],
-        [<Ui key="a">Attività</Ui>, 'Giorni segnati erogati, consuntivati e sbloccati (con il motivo); interventi inseriti, modificati, eliminati, approvati e rifiutati; "Nessun intervento".'],
+        [<Ui key="a">Attività</Ui>, 'Giorni segnati erogati, consuntivati e sbloccati (con il motivo); interventi inseriti, modificati, eliminati, approvati e rifiutati; "Nessun intervento"; avvisi dei cambi turno.'],
       ]} />
       <P>Le modifiche ai turni della stessa persona a meno di 30 minuti l'una dall'altra formano una <strong>sessione</strong>: dentro si vede ogni passaggio, con l'ora. Dopo 30 minuti senza modifiche ne inizia una nuova.</P>
       {admin && <Note warn>
@@ -677,6 +700,7 @@ function spaceAdmin(c: GuideCtx): Sec[] {
       key: 'gestione', title: 'Gestione quotidiana',
       body: <Cards items={[
         ['Reimposta password', 'Nuova password provvisoria, da cambiare al primo accesso.'],
+        ['Comunica i cambi', 'Nel Calendario: prepara in Outlook le mail per chi ha cambiato turno, poi segna le persone come avvisate. Lo usano anche Governance e Director.'],
         ['Elimina', 'L\'account non può più accedere; la scheda nel piano resta.'],
         ['Visibilità dei Turnisti', 'Propri turni: degli altri vedono solo "Turno coperto". Tutti i turni: vedono anche i nomi.'],
         ['Riepilogo dei Director', `Colonna Visibilità: di norma un Director vede nel Riepilogo solo il suo team; puoi consentirgli tutti i team (per esempio per esportare le schede di tutti quando non ci sei).${c.full ? ' RAL e importi restano comunque del solo suo team.' : ''}`],

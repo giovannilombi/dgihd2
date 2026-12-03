@@ -49,6 +49,9 @@ import { useGuide } from './lib/useGuide'
 import { buildPayrollXlsx, type PayrollExport } from './lib/payrollExport'
 import { consuntivaDay, consuntivaMonth, markDayErogato, unlockDay, useDayStatus } from './lib/useDayStatus'
 import type { DayActions } from './components/Planner'
+import { NoticesDialog } from './components/NoticesDialog'
+import { pendingChanges } from './lib/notices'
+import { markNotified, useNotices } from './lib/useNotices'
 
 /** Pagine nell'ordine del lavoro; "I miei interventi" e "Utenti" stanno a parte nella riga delle schede. */
 const NAV = [
@@ -141,6 +144,11 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
   // Giorni erogati (turni definitivi) e consuntivati; le azioni passano dalle funzioni del database
   const { days, reload: reloadDays } = useDayStatus(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Cambi turno da comunicare (solo chi modifica il calendario); ricalcolati anche all'apertura della finestra
+  const { notices, ready: noticesReady } = useNotices(editable)
+  const [noticesOpen, setNoticesOpen] = useState(false)
+  const noticeChanges = useMemo(() => (editable && noticesReady && noticesOpen !== null ? pendingChanges(data.people, data.assignments, notices, days) : []),
+    [editable, noticesReady, data.people, data.assignments, notices, days, noticesOpen])
   const historyCurrent = useMemo(() => ({ assignments: data.assignments, pinned: data.pinned, excludedDays: data.excludedDays }), [data.assignments, data.pinned, data.excludedDays])
   const dayAction = (fn: (day: string) => Promise<unknown>) => async (day: string) => { await flush(); await fn(day); await reloadDays() }
   const dayActions: DayActions = {
@@ -299,6 +307,10 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
     planner: (
       <Section id="planner" title={`Pianificatore calendario ${HORIZON_LABEL}`} subtitle="Le persone che violerebbero un vincolo sono disabilitate nel menu; il pannello a destra spiega il motivo esatto."
         actions={<>
+          {editable && <Button variant={noticeChanges.length ? 'primary' : 'secondary'} onClick={() => setNoticesOpen(true)}
+            title="Prepara in Outlook le mail per le persone i cui turni sono cambiati">
+            Comunica i cambi{noticeChanges.length ? ` (${noticeChanges.length})` : ''}
+          </Button>}
           <Button onClick={() => setExportFormat('xlsx')}>Esporta turni (Excel)</Button>
           <Button onClick={() => setExportFormat('pdf')}>Esporta turni (PDF)</Button>
         </>}>
@@ -436,6 +448,7 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
         {status === 'loading' ? <p className="py-10 text-center text-sm text-slate-500">Caricamento dei dati condivisi…</p> : sections[page]}
       </main>
       {guide.open && <GuideDrawer id={role} ctx={{ p: data.params, exact: canReadPlan(role), full }} onClose={() => guide.close(`#/${page}`)} />}
+      {noticesOpen && <NoticesDialog changes={noticeChanges} appUrl={`${location.origin}${location.pathname}`} onMark={markNotified} onClose={() => setNoticesOpen(false)} />}
       {settingsOpen && <SettingsDialog on={full} verify={verify} onClose={() => setSettingsOpen(false)} />}
       {exportFormat && (
         <ExportDialog format={exportFormat} busy={exporting} onClose={() => setExportFormat(null)}

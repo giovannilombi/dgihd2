@@ -249,7 +249,19 @@ Altre regole dell'art. 7 rilevanti:
 - Implementazione: tabelle `day_status` e `day_status_log`, scritte solo dalle funzioni del database
   `mark_day_erogato`, `consuntiva_day`, `consuntiva_month`, `unlock_day`, che verificano i permessi.
 
-### 8.1 Storico delle modifiche
+### 8.1 Avvisi dei cambi turno
+
+- **Comunica i cambi** (Space admin, Governance, Director), nel Calendario: per ogni persona i turni nuovi e
+  quelli tolti rispetto ai turni che le sono già stati comunicati (tabella `shift_notices`). Contano i cambi
+  netti, solo per i turni non ancora iniziati e dei giorni non erogati.
+- La mail la prepara l'app e la invia chi la manda, da Outlook (link `mailto` o Outlook sul web): nessun
+  servizio di posta esterno e nessun invio automatico. Contiene solo i turni della persona, senza nomi di
+  colleghi né dati economici.
+- Dopo l'invio la persona si segna come avvisata (funzione `mark_shifts_notified`); "Già avvisata" fa lo
+  stesso senza mail. Ogni avviso resta nello Storico, in Attività.
+- All'attivazione i turni già assegnati da quel giorno in poi sono stati considerati comunicati.
+
+### 8.2 Storico delle modifiche
 
 - Chi lo vede: Space admin; Governance in sola lettura. Solo lo Space admin ripristina.
 - **Turni**: ogni assegnazione, sostituzione, puntina e "giorno non richiesto", con autore e ora. Le modifiche
@@ -263,7 +275,7 @@ Altre regole dell'art. 7 rilevanti:
 - **Dati e parametri**: parametri, anagrafica, team, account e impostazioni, con il valore prima e dopo. Per
   livello e RAL si registra solo che sono cambiati, mai i valori.
 - **Attività**: erogato, consuntivato e sblocchi (da `day_status_log`), interventi inseriti, modificati,
-  eliminati, approvati e rifiutati, "Nessun intervento".
+  eliminati, approvati e rifiutati, "Nessun intervento", avvisi dei cambi turno.
 - Implementazione: trigger del database (`plan_sessions`, `plan_changes`, `data_changes`, `activity_log`),
   quindi ogni modifica viene registrata qualunque sia la sua origine. Funzione `restore_plan_session`, solo
   Space admin.

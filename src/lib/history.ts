@@ -55,6 +55,7 @@ export interface DataChange {
 export type ActivityKind =
   | 'erogato' | 'consuntivato' | 'sblocco_erogato' | 'sblocco_consuntivato'
   | 'iv_insert' | 'iv_update' | 'iv_delete' | 'iv_approved' | 'iv_rejected' | 'iv_pending' | 'no_int' | 'no_int_clear'
+  | 'notice' | 'notice_skip'
 export interface ActivityEvent {
   key: string
   at: string
@@ -356,10 +357,11 @@ export function describeData(d: DataChange, ctx: DataCtx): { title: string; line
 
 /* ---------- Attività ---------- */
 
-export const ACTIVITY_GROUP: Record<ActivityKind, 'giorni' | 'interventi' | 'decisioni'> = {
+export const ACTIVITY_GROUP: Record<ActivityKind, 'giorni' | 'interventi' | 'decisioni' | 'avvisi'> = {
   erogato: 'giorni', consuntivato: 'giorni', sblocco_erogato: 'giorni', sblocco_consuntivato: 'giorni',
   iv_insert: 'interventi', iv_update: 'interventi', iv_delete: 'interventi', no_int: 'interventi', no_int_clear: 'interventi',
   iv_approved: 'decisioni', iv_rejected: 'decisioni', iv_pending: 'decisioni',
+  notice: 'avvisi', notice_skip: 'avvisi',
 }
 
 const span = (start: string | null, end: string | null) => {
@@ -385,5 +387,7 @@ export function describeActivity(e: ActivityEvent): { title: string; detail: str
     case 'iv_pending': return { title: 'Intervento riportato in approvazione', detail: iv }
     case 'no_int': return { title: '"Nessun intervento" dichiarato', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}` }
     case 'no_int_clear': return { title: '"Nessun intervento" ritirato', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}` }
+    case 'notice': return { title: `Cambi turno comunicati via mail a ${e.personName ?? 'persona eliminata'}`, detail: e.note ?? '' }
+    case 'notice_skip': return { title: `Cambi turno segnati come già comunicati a ${e.personName ?? 'persona eliminata'} (senza mail)`, detail: e.note ?? '' }
   }
 }
