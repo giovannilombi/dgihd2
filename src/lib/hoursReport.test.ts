@@ -122,7 +122,10 @@ describe('riepilogo per le paghe senza importi', () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await buildHoursXlsx(f, DEFAULT_TEAMS, P))
     const cells = (name: string) => { const v: string[] = []; wb.getWorksheet(name)!.eachRow((r) => r.eachCell((c) => v.push(String(c.value)))); return v }
-    expect(cells('Riepilogo')).toEqual(expect.arrayContaining(['Feriale notturno', 'Feriale notturno programmati', 'Programmati totali']))
+    expect(cells('Riepilogo')).toEqual(expect.arrayContaining([
+      'Feriale notturno (18:00 → 09:00 del giorno dopo)', 'Sabato diurno (09:00 → 18:00)',
+      'Feriale notturno programmati (18:00 → 09:00 del giorno dopo)', 'Programmati totali',
+    ]))
     expect(cells('a').filter((v) => v === 'Programmato')).toHaveLength(1)
     expect(cells('b').filter((v) => v === 'Programmato')).toHaveLength(0)
     expect(hoursFileName(nov, new Date(2026, 11, 3), true)).toBe('20261203-ARM-HD2-previsionale-novembre-2026.xlsx')
@@ -156,6 +159,9 @@ describe('riepilogo per le paghe senza importi', () => {
     expect([startCell.numFmt, durCell.numFmt]).toEqual(['dd/mm/yyyy hh:mm', '[h]:mm;-[h]:mm;"–"'])
     const sh = text.find((r) => r[3] === 'Inizio')!
     expect(sh).toEqual(['Giorno di riferimento', 'Giorno', 'Tipo di gettone', 'Inizio', 'Fine', 'Stato', 'Interventi', 'Ore riconosciute'])
+    // colonne abbastanza larghe per data e ora (niente "#####")
+    for (const col of [3, 4, 5]) expect(ws.getColumn(col).width).toBeGreaterThanOrEqual(19)
+    expect(text.some((r) => r[0] === 'Feriale notturno (18:00 → 09:00 del giorno dopo)')).toBe(true)
   })
 
   it('Excel di una sola persona: solo il suo foglio; nomi dei fogli validi e diversi', async () => {

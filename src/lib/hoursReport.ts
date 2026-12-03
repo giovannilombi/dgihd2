@@ -226,8 +226,8 @@ export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Par
   const border = { style: 'thin' as const, color: { argb: GRID } }
   const box = { top: border, left: border, bottom: border, right: border }
   const rateHead = RATE_KEYS.map((k) => `${rateLabel(k, params)} (${rateHours(k, params)})`)
-  const catHead = SHIFT_CATS.map((c) => SHIFT_CAT_LABEL[c])
-  const plannedHead = fc ? [...SHIFT_CATS.map((c) => `${SHIFT_CAT_LABEL[c]} programmati`), 'Programmati totali'] : []
+  const catHead = SHIFT_CATS.map((c) => `${SHIFT_CAT_LABEL[c]} (${SHIFT_CAT_HOURS[c]})`)
+  const plannedHead = fc ? [...SHIFT_CATS.map((c) => `${SHIFT_CAT_LABEL[c]} programmati (${SHIFT_CAT_HOURS[c]})`), 'Programmati totali'] : []
   const STATE_LABEL = { erogato: 'Erogato', consuntivato: 'Consuntivato', programmato: 'Programmato' } as const
 
   const sheet = (name: string) => {
@@ -241,10 +241,23 @@ export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Par
   }
   const line = (ws: Ws, text: string, color = SLATE, size = 9) => { ws.addRow([text]).font = { size, color: { argb: color } } }
   const section = (ws: Ws, text: string) => { ws.addRow([]); ws.addRow([text]).font = { bold: true, size: 11 } }
+  // Larghezza delle colonne calcolata sul contenuto delle tabelle: niente "#####" su date e durate
+  const widths = new Map<Ws, number[]>()
+  const fit = (ws: Ws, i: number, chars: number) => {
+    const w = widths.get(ws) ?? []
+    w[i] = Math.max(w[i] ?? 0, chars)
+    widths.set(ws, w)
+  }
+  const chars = (v: Cell, f: string | undefined) =>
+    v instanceof Date ? (f === STAMP ? 17 : 11) : typeof v === 'number' ? (f === DUR ? 8 : 6) : v ? Math.min(String(v).length, 40) : 0
+  const applyWidths = (ws: Ws) => { ws.columns = (widths.get(ws) ?? []).map((w) => ({ width: Math.max(10, (w ?? 0) + 3) })) }
   /** Tabella con intestazione blu, bordi, formati per colonna e riga dei totali. */
   const table = (ws: Ws, head: string[], rows: Cell[][], fmt: (string | undefined)[], opts: { foot?: Cell[]; italic?: (i: number) => boolean; freeze?: boolean } = {}) => {
+    // intestazioni su più righe: larghe almeno quanto la parola più lunga, al massimo 22 caratteri
+    head.forEach((t, i) => fit(ws, i, Math.max(...t.split(/\s+/).map((w) => w.length), Math.min(t.length / 3, 22))))
+    for (const v of [...rows, ...(opts.foot ? [opts.foot] : [])]) v.forEach((c, i) => fit(ws, i, chars(c, fmt[i])))
     const h = ws.addRow(head)
-    h.height = 46
+    h.height = 58
     h.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 9 }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }; c.alignment = { vertical: 'middle', wrapText: true }; c.border = box })
     if (opts.freeze) ws.views = [{ state: 'frozen', ySplit: h.number }]
     const put = (values: Cell[], style: (c: import('exceljs').Cell, i: number) => void) => {
@@ -284,7 +297,7 @@ export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Par
           ...(fc ? [...SHIFT_CATS.map((c) => sum(ps, (r) => r.planned[c])), sum(ps, (r) => r.totalPlanned)] : []),
           sum(ps, (r) => r.interventions), ...RATE_KEYS.map((k) => dur(sum(ps, (r) => r.byRate[k]))), dur(sum(ps, (r) => r.hours) * 60)],
       })
-    ws.columns = [{ width: 28 }, { width: 14 }, ...countFmt.map(() => ({ width: 14 }))]
+    applyWidths(ws)
   }
 
   // 2. Un foglio per persona
@@ -314,8 +327,7 @@ export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Par
         [DATE, undefined, STAMP, STAMP, DUR, ...BANDS.map(() => DUR), ...RATE_KEYS.map(() => DUR), DUR, undefined],
         { foot: ['Totale', '', '', '', dur(sum(ov, (o) => o.minutes)), ...BANDS.map((b) => dur(sum(ov, (o) => o.effective[b]))), ...RATE_KEYS.map((k) => dur(sum(ov, (o) => o.byRate[k]))), dur(sum(ov, (o) => o.hours) * 60), ''] })
     } else line(ws, 'Nessun intervento approvato nel periodo.')
-    const cols = Math.max(countFmt.length, 6 + BANDS.length + RATE_KEYS.length)
-    ws.columns = Array.from({ length: cols }, (_, i) => ({ width: i === 0 ? 16 : i === 1 ? 22 : i < 4 ? 17 : i === cols - 1 && ov.length ? 36 : 14 }))
+    applyWidths(ws)
   }
 
   wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: 0, visibility: 'visible' }]
@@ -324,6 +336,7 @@ export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Par
 
 /* ---------- PDF ---------- */
 
+const SHIFT_CAT_SPAN: Record<ShiftCat, string> = { FN: '18:00–09:00', SAT_D: '09:00–18:00', SAT_N: '18:00–09:00', HOL_D: '09:00–18:00', HOL_N: '18:00–09:00' }
 const SHORT_CAT: Record<ShiftCat, string> = { FN: 'Feriale notturno', SAT_D: 'Sabato diurno', SAT_N: 'Sabato notturno', HOL_D: 'Dom./festivo diurno', HOL_N: 'Dom./festivo notturno' }
 const hm = (s: string) => s.slice(11, 16)
 const dmyShort = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -358,7 +371,7 @@ export async function buildHoursPdf(x: HoursReport, teams: TeamDir, params: Para
     doc.text(`Periodo: ${periodText(x.period)}${teamText} · ${scope} · nessun importo`, 14, 20.5)
   }
   const catCell = (done: number, planned: number) => (fc && planned ? `${done} (+${planned})` : done ? String(done) : '–')
-  const catHead = SHIFT_CATS.map((c) => SHORT_CAT[c])
+  const catHead = SHIFT_CATS.map((c) => `${SHORT_CAT[c]}\n${SHIFT_CAT_SPAN[c]}`)
   const rateHead = RATE_KEYS.map((k) => `${rateLabel(k, params)}\n${rateHours(k, params)}`)
   const right = (from: number, n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [from + i, { halign: 'right' as const }]))
 
