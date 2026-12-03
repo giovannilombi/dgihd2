@@ -400,7 +400,7 @@ function ExportHoursDialog({ period, forecast, people, busy, onClose, onExport }
         <div className="mt-4 text-xs font-medium text-slate-600">Formato</div>
         <div className="mt-1.5 flex gap-2" role="radiogroup" aria-label="Formato">
           <button type="button" role="radio" aria-checked={format === 'xlsx'} onClick={() => setFormat('xlsx')} className={choice(format === 'xlsx')}>
-            <strong className="block text-slate-900">Excel</strong><span className="text-xs text-slate-600">Riepilogo per persona, Turni di reperibilità, Interventi.</span>
+            <strong className="block text-slate-900">Excel</strong><span className="text-xs text-slate-600">Come il PDF: foglio Riepilogo e un foglio per persona con turni di reperibilità e interventi.</span>
           </button>
           <button type="button" role="radio" aria-checked={format === 'pdf'} onClick={() => setFormat('pdf')} className={choice(format === 'pdf')}>
             <strong className="block text-slate-900">PDF</strong><span className="text-xs text-slate-600">Riepilogo e, per ogni persona, turni di reperibilità e interventi.</span>

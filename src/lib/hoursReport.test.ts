@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayStatusMap } from './dayStatus'
-import { buildHoursPdf, buildHoursReport, buildHoursXlsx, hoursFileName, periodText, rangePeriod, shiftCategory, zipFiles } from './hoursReport'
+import { buildHoursPdf, buildHoursReport, buildHoursXlsx, hoursFileName, periodText, rangePeriod, sheetName, shiftCategory, zipFiles } from './hoursReport'
 import type { Intervention } from './interventions'
 import { payPeriods } from './payrollExport'
 import { DEFAULT_TEAMS } from './teams'
@@ -92,12 +92,12 @@ describe('riepilogo per le paghe senza importi', () => {
     expect(buildHoursReport(input, dec).shifts.map((s) => [s.slot, s.cat])).toEqual([['2026-12-07|D', 'HOL_D']])
   })
 
-  it('Excel: 3 fogli, nessun importo, dato retributivo o regola di calcolo', async () => {
+  it('Excel come il PDF: riepilogo e un foglio per persona, nessun importo, dato retributivo o regola di calcolo', async () => {
     const buf = await buildHoursXlsx(x, DEFAULT_TEAMS, P)
     const { default: ExcelJS } = await import('exceljs')
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(buf)
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Riepilogo per persona', 'Turni di reperibilità', 'Interventi'])
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Riepilogo', 'a', 'b'])
     for (const ws of wb.worksheets) {
       const values: string[] = []
       ws.eachRow((r) => r.eachCell((c) => values.push(String(c.value))))
@@ -122,23 +122,50 @@ describe('riepilogo per le paghe senza importi', () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await buildHoursXlsx(f, DEFAULT_TEAMS, P))
     const cells = (name: string) => { const v: string[] = []; wb.getWorksheet(name)!.eachRow((r) => r.eachCell((c) => v.push(String(c.value)))); return v }
-    expect(cells('Riepilogo per persona')).toEqual(expect.arrayContaining(['Turni di reperibilità effettuati feriale notturno', 'Turni di reperibilità programmati feriale notturno', 'Turni di reperibilità programmati totali']))
-    expect(cells('Turni di reperibilità').filter((v) => v === 'Programmato')).toHaveLength(1)
+    expect(cells('Riepilogo')).toEqual(expect.arrayContaining(['Feriale notturno', 'Feriale notturno programmati', 'Programmati totali']))
+    expect(cells('a').filter((v) => v === 'Programmato')).toHaveLength(1)
+    expect(cells('b').filter((v) => v === 'Programmato')).toHaveLength(0)
     expect(hoursFileName(nov, new Date(2026, 11, 3), true)).toBe('20261203-ARM-HD2-previsionale-novembre-2026.xlsx')
   })
 
-  it('Excel: prima le ore riconosciute per fascia CCNL, poi la durata effettiva', async () => {
+  it('Excel, foglio della persona: riepilogo, reperibilità e interventi con inizio, fine e durate in ore:minuti', async () => {
     const { default: ExcelJS } = await import('exceljs')
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await buildHoursXlsx(x, DEFAULT_TEAMS, P))
-    const head = (name: string) => { let h: string[] = []; wb.getWorksheet(name)!.eachRow((r) => { const v = (r.values as unknown[]).slice(1).map(String); if (v[0] === 'Persona') h = v }); return h }
-    const iv = head('Interventi')
-    expect(iv.slice(iv.indexOf('Fine') + 1, iv.indexOf('Fine') + 8)).toEqual([
-      'Ore riconosciute feriale diurno, prime 2 h (06–22)', 'Ore riconosciute feriale diurno, ore successive (06–22)', 'Ore riconosciute notturno feriale (22–06)',
-      'Ore riconosciute festivo diurno (06–22)', 'Ore riconosciute festivo notturno (22–06)', 'Ore riconosciute totali', 'Durata effettiva (min)',
+    const ws = wb.getWorksheet('a')!
+    const rows: unknown[][] = [], nums: number[] = []
+    ws.eachRow((r) => { rows.push((r.values as unknown[]).slice(1)); nums.push(r.number) })
+    const text = rows.map((r) => r.map(String))
+    expect(text[0][0]).toBe('a · reperibilità e interventi')
+    expect(text.some((r) => r[0] === 'Turni di reperibilità (3)')).toBe(true)
+    expect(text.some((r) => r[0] === 'Interventi approvati (3)')).toBe(true)
+    const head = text.find((r) => r[2] === 'Inizio intervento')!
+    expect(head.slice(0, 6)).toEqual(['Giorno del turno', 'Tipo di gettone del turno', 'Inizio intervento', 'Fine intervento', 'Durata effettiva', 'Durata feriale diurno'])
+    expect(head.slice(9, 15)).toEqual([
+      'Feriale diurno, prime 2 h (06–22)', 'Feriale diurno, ore successive (06–22)', 'Notturno feriale (22–06)',
+      'Festivo diurno (06–22)', 'Festivo notturno (22–06)', 'Ore riconosciute',
     ])
-    const r1 = head('Riepilogo per persona')
-    expect(r1.indexOf('Ore riconosciute totali')).toBeLessThan(r1.indexOf('Ore effettive totali'))
+    // intervento domenica 23:30 → lunedì 00:40: inizio e fine come data e ora, durata 1:10 (70 minuti)
+    const hi = rows.findIndex((r) => r[2] === 'Inizio intervento')
+    const last = rows[hi + 3]
+    expect(last[2]).toEqual(new Date(Date.UTC(2026, 10, 29, 23, 30)))
+    expect(last[3]).toEqual(new Date(Date.UTC(2026, 10, 30, 0, 40)))
+    // durata 70 minuti: in Excel 1:10 (ExcelJS la rilegge come orario dal 30/12/1899)
+    expect((last[4] as Date).toISOString()).toBe('1899-12-30T01:10:00.000Z')
+    const startCell = ws.getRow(nums[hi + 3]).getCell(3), durCell = ws.getRow(nums[hi + 3]).getCell(5)
+    expect([startCell.numFmt, durCell.numFmt]).toEqual(['dd/mm/yyyy hh:mm', '[h]:mm;-[h]:mm;"–"'])
+    const sh = text.find((r) => r[3] === 'Inizio')!
+    expect(sh).toEqual(['Giorno di riferimento', 'Giorno', 'Tipo di gettone', 'Inizio', 'Fine', 'Stato', 'Interventi', 'Ore riconosciute'])
+  })
+
+  it('Excel di una sola persona: solo il suo foglio; nomi dei fogli validi e diversi', async () => {
+    const { default: ExcelJS } = await import('exceljs')
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await buildHoursXlsx(buildHoursReport(input, nov, null, { person: 'b' }), DEFAULT_TEAMS, P))
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['b'])
+    const used = new Set<string>()
+    expect([sheetName('Riepilogo', used), sheetName('Riepilogo', used), sheetName('Anna/Maria: [prova]', used), sheetName('x'.repeat(40), used), sheetName('x'.repeat(40), used)])
+      .toEqual(['Riepilogo', 'Riepilogo (2)', 'Anna Maria prova', 'x'.repeat(31), `${'x'.repeat(27)} (2)`])
   })
 
   it('reperibilità con il tipo di gettone e gli interventi del turno; report di una sola persona', () => {
@@ -165,7 +192,7 @@ describe('riepilogo per le paghe senza importi', () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await buildHoursXlsx(xr, DEFAULT_TEAMS, P))
     const sub: string[] = []
-    wb.getWorksheet('Turni di reperibilità')!.eachRow((row) => sub.push(String(row.getCell(1).value)))
+    wb.getWorksheet('Riepilogo')!.eachRow((row) => sub.push(String(row.getCell(1).value)))
     expect(sub.some((v) => v.startsWith('Periodo: Dal 27/11/2026 al 28/11/2026'))).toBe(true)
   })
 

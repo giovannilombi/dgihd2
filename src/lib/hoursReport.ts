@@ -191,96 +191,132 @@ export function rateHours(k: RateKey, p: Pick<Params, 'otNightStart' | 'otNightE
   const hh = (h: number) => String(h).padStart(2, '0')
   return k === 'ferNight' || k === 'holNight' ? `${hh(p.otNightStart)}–${hh(p.otNightEnd)}` : `${hh(p.otNightEnd)}–${hh(p.otNightStart)}`
 }
-const rateTitle = (k: RateKey, p: Params) => `${rateLabel(k, p)} (${rateHours(k, p)})`
 
 const WEEKDAY = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato']
 const dateCell = (iso: string) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)))
 const stampCell = (s: string) => new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13), +s.slice(14, 16)))
-/** File Excel senza importi: Riepilogo per persona, Turni di reperibilità, Interventi. */
+/** Nome di foglio Excel valido (max 31 caratteri, senza \\ / ? * [ ] :) e non ancora usato. */
+export function sheetName(name: string, used: Set<string>) {
+  const base = (name.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim() || 'Persona').slice(0, 31)
+  let out = base
+  for (let i = 2; used.has(out.toLowerCase()); i++) out = `${base.slice(0, 31 - ` (${i})`.length)} (${i})`
+  used.add(out.toLowerCase())
+  return out
+}
+
+/**
+ * File Excel senza importi, come il PDF: un foglio "Riepilogo" con tutte le persone (se più di una), poi un
+ * foglio per persona con il suo riepilogo, le reperibilità (tipo di gettone, inizio e fine) e gli interventi
+ * (inizio e fine, durata effettiva per fascia, ore riconosciute per fascia CCNL). Durate in ore:minuti.
+ */
 export async function buildHoursXlsx(x: HoursReport, teams: TeamDir, params: Params): Promise<ArrayBuffer> {
   const { default: ExcelJS } = await import('exceljs')
+  type Ws = import('exceljs').Worksheet
+  type Cell = string | number | Date | null
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Piano reperibilità'
-  const headFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FF1D4ED8' } }
-  const HRS = '0.00'
-  type Ws = import('exceljs').Worksheet
-  const title = (ws: Ws, text: string) => {
-    ws.addRow([text]).font = { bold: true, size: 13 }
-    const scope = x.forecast ? 'previsionale: turni di reperibilità effettuati e programmati, interventi solo approvati' : 'solo turni di reperibilità erogati e interventi approvati'
-    ws.addRow([`Periodo: ${periodText(x.period)}${x.team ? ` · team ${teamLabel(teams, x.team)}` : ''} · ${scope} · nessun importo · generato il ${new Date().toLocaleString('it-IT')}`]).font = { size: 9, color: { argb: 'FF64748B' } }
-    for (const n of x.notes) ws.addRow([n]).font = { size: 9, color: { argb: 'FFB45309' } }
-    ws.addRow([])
-  }
-  const header = (ws: Ws, labels: string[]) => {
-    const r = ws.addRow(labels)
-    r.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = headFill; c.alignment = { vertical: 'middle', wrapText: true } })
-    r.height = 42
-    ws.views = [{ state: 'frozen', ySplit: r.number }]
-  }
-  const total = (ws: Ws, values: (string | number)[]) => {
-    const r = ws.addRow(values)
-    r.font = { bold: true }
-    r.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } } })
-  }
-  const who = (p: Person) => [p.name, p.email ?? '', teamLabel(teams, p.team)]
-  const sumBy = <T,>(list: T[], f: (t: T) => number) => list.reduce((t, v) => t + f(v), 0)
-  const people = x.people, shifts = x.shifts, ivs = x.interventions
+  const BLUE = 'FF1D4ED8', SLATE = 'FF64748B', AMBER = 'FFB45309', SKY = 'FF0369A1', FOOT = 'FFF1F5F9', GRID = 'FFCBD5E1'
+  // come nel PDF gli zeri si vedono come "–", ma restano numeri (si sommano)
+  const DATE = 'dd/mm/yyyy', STAMP = 'dd/mm/yyyy hh:mm', DUR = '[h]:mm;-[h]:mm;"–"', INT = '0;-0;"–"'
+  const dur = (min: number) => min / 1440
   const fc = x.forecast
-  const done = shifts.filter((s) => s.state !== 'programmato').length
+  const generated = new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
+  const scope = fc ? 'previsionale: reperibilità effettuate e programmate, interventi solo effettuati e approvati' : 'reperibilità effettuate (giorni erogati) e interventi approvati'
+  const teamText = x.team ? ` · team ${teamLabel(teams, x.team)}` : ''
+  const border = { style: 'thin' as const, color: { argb: GRID } }
+  const box = { top: border, left: border, bottom: border, right: border }
+  const rateHead = RATE_KEYS.map((k) => `${rateLabel(k, params)} (${rateHours(k, params)})`)
+  const catHead = SHIFT_CATS.map((c) => SHIFT_CAT_LABEL[c])
+  const plannedHead = fc ? [...SHIFT_CATS.map((c) => `${SHIFT_CAT_LABEL[c]} programmati`), 'Programmati totali'] : []
   const STATE_LABEL = { erogato: 'Erogato', consuntivato: 'Consuntivato', programmato: 'Programmato' } as const
 
-  // 1. Riepilogo per persona
-  const ws1 = wb.addWorksheet('Riepilogo per persona')
-  title(ws1, 'Turni di reperibilità e ore di intervento per persona')
-  const doneLabel = fc ? 'Turni di reperibilità effettuati' : 'Turni di reperibilità'
-  header(ws1, ['Persona', 'Email', 'Team', ...SHIFT_CATS.map((c) => `${doneLabel} ${SHIFT_CAT_LABEL[c].toLowerCase()}`), `${doneLabel} totali`,
-    ...(fc ? [...SHIFT_CATS.map((c) => `Turni di reperibilità programmati ${SHIFT_CAT_LABEL[c].toLowerCase()}`), 'Turni di reperibilità programmati totali'] : []), 'Interventi',
-    ...RATE_KEYS.map((k) => `Ore riconosciute ${rateTitle(k, params).toLowerCase()}`), 'Ore riconosciute totali',
-    'Ore effettive totali', ...BANDS.map((b) => `Ore effettive ${BAND_LABEL[b].toLowerCase()}`)])
-  for (const r of people) {
-    ws1.addRow([...who(r.person), ...SHIFT_CATS.map((c) => r.shifts[c]), r.totalShifts,
-      ...(fc ? [...SHIFT_CATS.map((c) => r.planned[c]), r.totalPlanned] : []), r.interventions,
-      ...RATE_KEYS.map((k) => r.byRate[k] / 60), r.hours, r.minutes / 60, ...BANDS.map((b) => r.effective[b] / 60)])
+  const sheet = (name: string) => {
+    const ws = wb.addWorksheet(name, { pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
+    ws.headerFooter.oddFooter = `&L&8Piano reperibilità - ARM · nessun importo · generato il ${generated}&R&8Pagina &P di &N`
+    return ws
   }
-  total(ws1, ['Totale', '', '', ...SHIFT_CATS.map((c) => sumBy(people, (r) => r.shifts[c])), done,
-    ...(fc ? [...SHIFT_CATS.map((c) => sumBy(people, (r) => r.planned[c])), shifts.length - done] : []), ivs.length,
-    ...RATE_KEYS.map((k) => sumBy(people, (r) => r.byRate[k]) / 60), sumBy(people, (r) => r.hours),
-    sumBy(people, (r) => r.minutes) / 60, ...BANDS.map((b) => sumBy(people, (r) => r.effective[b]) / 60)])
-  const catCols = () => [...SHIFT_CATS.map(() => ({ width: 13 })), { width: 11 }]
-  ws1.columns = [{ width: 26 }, { width: 32 }, { width: 12 }, ...catCols(), ...(fc ? catCols() : []), { width: 11 },
-    ...RATE_KEYS.map(() => ({ width: 15, style: { numFmt: HRS } })), { width: 13, style: { numFmt: HRS } },
-    { width: 12, style: { numFmt: HRS } }, ...BANDS.map(() => ({ width: 13, style: { numFmt: HRS } }))]
+  const heading = (ws: Ws, title: string) => {
+    ws.addRow([title]).font = { bold: true, size: 14 }
+    ws.addRow([`Periodo: ${periodText(x.period)}${teamText} · ${scope} · nessun importo · generato il ${generated}`]).font = { size: 9, color: { argb: SLATE } }
+  }
+  const line = (ws: Ws, text: string, color = SLATE, size = 9) => { ws.addRow([text]).font = { size, color: { argb: color } } }
+  const section = (ws: Ws, text: string) => { ws.addRow([]); ws.addRow([text]).font = { bold: true, size: 11 } }
+  /** Tabella con intestazione blu, bordi, formati per colonna e riga dei totali. */
+  const table = (ws: Ws, head: string[], rows: Cell[][], fmt: (string | undefined)[], opts: { foot?: Cell[]; italic?: (i: number) => boolean; freeze?: boolean } = {}) => {
+    const h = ws.addRow(head)
+    h.height = 46
+    h.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 9 }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }; c.alignment = { vertical: 'middle', wrapText: true }; c.border = box })
+    if (opts.freeze) ws.views = [{ state: 'frozen', ySplit: h.number }]
+    const put = (values: Cell[], style: (c: import('exceljs').Cell, i: number) => void) => {
+      const r = ws.addRow(values)
+      for (let i = 0; i < head.length; i++) {
+        const c = r.getCell(i + 1)
+        c.border = box
+        c.alignment = { vertical: 'top', wrapText: true }
+        if (fmt[i]) c.numFmt = fmt[i]!
+        style(c, i)
+      }
+    }
+    rows.forEach((v, n) => put(v, (c) => { if (opts.italic?.(n)) c.font = { italic: true, color: { argb: SKY } } }))
+    if (opts.foot) put(opts.foot, (c) => { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: FOOT } } })
+  }
+  const sum = <T,>(list: readonly T[], f: (t: T) => number) => list.reduce((t, v) => t + f(v), 0)
+  const counts = (r: HoursPerson) => [...SHIFT_CATS.map((c) => r.shifts[c]), r.totalShifts, ...(fc ? [...SHIFT_CATS.map((c) => r.planned[c]), r.totalPlanned] : [])]
+  const hoursOf = (r: HoursPerson) => [r.interventions, ...RATE_KEYS.map((k) => dur(r.byRate[k])), dur(r.hours * 60)]
+  const countFmt = [...SHIFT_CATS.map(() => INT), INT, ...(fc ? [...SHIFT_CATS.map(() => INT), INT] : []), INT, ...RATE_KEYS.map(() => DUR), DUR]
 
-  // 2. Reperibilità: un turno per riga, con il tipo di gettone
-  const ws2 = wb.addWorksheet('Turni di reperibilità')
-  title(ws2, `Reperibilità ${fc ? 'effettuate e programmate' : 'effettuate (giorni erogati)'}: tipo di gettone per turno (giorno di riferimento = giorno di inizio)`)
-  header(ws2, ['Persona', 'Email', 'Team', 'Giorno di riferimento', 'Giorno', 'Tipo di gettone', 'Inizio', 'Fine', 'Stato', 'Interventi approvati', 'Ore riconosciute'])
-  const byPersonDate = [...shifts].sort((a, b) => a.person.name.localeCompare(b.person.name, 'it') || a.slot.localeCompare(b.slot))
-  for (const s of byPersonDate) {
-    ws2.addRow([...who(s.person), dateCell(s.date), WEEKDAY[weekday(s.date)], SHIFT_CAT_LABEL[s.cat], stampCell(s.start), stampCell(s.end), STATE_LABEL[s.state], s.ivCount, s.ivHours])
+  // 1. Riepilogo di tutti (solo se le persone sono più di una)
+  const used = new Set<string>()
+  const single = x.people.length === 1
+  if (!single) {
+    const ws = sheet(sheetName('Riepilogo', used))
+    heading(ws, 'Piano reperibilità - ARM · Riepilogo reperibilità e interventi')
+    for (const n of x.notes) line(ws, n, AMBER)
+    if (fc) line(ws, 'Le reperibilità programmate nel calendario e non ancora erogate sono nelle colonne "programmati".', SKY)
+    ws.addRow([])
+    const ps = x.people
+    table(ws, ['Persona', 'Team', ...catHead, 'Turni di reperibilità', ...plannedHead, 'Interventi', ...rateHead, 'Ore riconosciute'],
+      ps.map((r) => [r.person.name, teamLabel(teams, r.person.team), ...counts(r), ...hoursOf(r)]),
+      [undefined, undefined, ...countFmt],
+      {
+        freeze: true,
+        foot: ['Totale', '', ...SHIFT_CATS.map((c) => sum(ps, (r) => r.shifts[c])), sum(ps, (r) => r.totalShifts),
+          ...(fc ? [...SHIFT_CATS.map((c) => sum(ps, (r) => r.planned[c])), sum(ps, (r) => r.totalPlanned)] : []),
+          sum(ps, (r) => r.interventions), ...RATE_KEYS.map((k) => dur(sum(ps, (r) => r.byRate[k]))), dur(sum(ps, (r) => r.hours) * 60)],
+      })
+    ws.columns = [{ width: 28 }, { width: 14 }, ...countFmt.map(() => ({ width: 14 }))]
   }
-  total(ws2, ['Totale', '', '', '', '', fc ? `${plural(done, 'effettuato', 'effettuati')}, ${plural(shifts.length - done, 'programmato', 'programmati')}` : plural(shifts.length, 'turno', 'turni'), '', '', '',
-    sumBy(shifts, (s) => s.ivCount), sumBy(shifts, (s) => s.ivHours)])
-  ws2.columns = [{ width: 26 }, { width: 32 }, { width: 12 }, { width: 14, style: { numFmt: 'dd/mm/yyyy' } }, { width: 11 }, { width: 26 },
-    { width: 16, style: { numFmt: 'dd/mm/yyyy hh:mm' } }, { width: 16, style: { numFmt: 'dd/mm/yyyy hh:mm' } }, { width: 14 }, { width: 11 }, { width: 11 }]
 
-  // 3. Interventi
-  const ws3 = wb.addWorksheet('Interventi')
-  title(ws3, 'Interventi approvati: ore riconosciute per fascia CCNL e durata effettiva per fascia')
-  header(ws3, ['Persona', 'Email', 'Team', 'Giorno del turno', 'Categoria del turno', 'Inizio', 'Fine',
-    ...RATE_KEYS.map((k) => `Ore riconosciute ${rateTitle(k, params).toLowerCase()}`), 'Ore riconosciute totali',
-    'Durata effettiva (min)', ...BANDS.map((b) => `Minuti effettivi ${BAND_LABEL[b].toLowerCase()}`), 'Nota'])
-  for (const o of ivs) {
-    ws3.addRow([...who(o.person), dateCell(o.date), SHIFT_CAT_LABEL[o.cat], stampCell(o.iv.start), stampCell(o.iv.end),
-      ...RATE_KEYS.map((k) => o.byRate[k] / 60), o.hours, o.minutes, ...BANDS.map((b) => o.effective[b]), o.iv.note ?? ''])
+  // 2. Un foglio per persona
+  for (const r of x.people) {
+    const ws = sheet(sheetName(r.person.name, used))
+    heading(ws, `${r.person.name} · reperibilità e interventi`)
+    line(ws, `${teamLabel(teams, r.person.team)}${r.person.email ? ` · ${r.person.email}` : ''}`, 'FF0F172A', 10)
+    if (single) for (const n of x.notes) line(ws, n, AMBER)
+    ws.addRow([])
+    table(ws, [...catHead, 'Turni di reperibilità', ...plannedHead, 'Interventi', ...rateHead, 'Ore riconosciute'], [[...counts(r), ...hoursOf(r)]], countFmt)
+
+    const sh = x.shifts.filter((s) => s.person.id === r.person.id)
+    section(ws, `Turni di reperibilità (${sh.length})`)
+    if (sh.length) {
+      table(ws, ['Giorno di riferimento', 'Giorno', 'Tipo di gettone', 'Inizio', 'Fine', 'Stato', 'Interventi', 'Ore riconosciute'],
+        sh.map((s) => [dateCell(s.date), WEEKDAY[weekday(s.date)], SHIFT_CAT_LABEL[s.cat], stampCell(s.start), stampCell(s.end), STATE_LABEL[s.state], s.ivCount, dur(s.ivHours * 60)]),
+        [DATE, undefined, undefined, STAMP, STAMP, undefined, INT, DUR],
+        { italic: (i) => sh[i].state === 'programmato' })
+    } else line(ws, 'Nessun turno di reperibilità nel periodo.')
+
+    const ov = x.interventions.filter((o) => o.person.id === r.person.id)
+    section(ws, `Interventi approvati (${ov.length})`)
+    if (ov.length) {
+      table(ws, ['Giorno del turno', 'Tipo di gettone del turno', 'Inizio intervento', 'Fine intervento', 'Durata effettiva', ...BANDS.map((b) => `Durata ${BAND_LABEL[b].toLowerCase()}`), ...rateHead, 'Ore riconosciute', 'Nota'],
+        ov.map((o) => [dateCell(o.date), SHIFT_CAT_LABEL[o.cat], stampCell(o.iv.start), stampCell(o.iv.end), dur(o.minutes), ...BANDS.map((b) => dur(o.effective[b])),
+          ...RATE_KEYS.map((k) => dur(o.byRate[k])), dur(o.hours * 60), o.iv.note ?? '']),
+        [DATE, undefined, STAMP, STAMP, DUR, ...BANDS.map(() => DUR), ...RATE_KEYS.map(() => DUR), DUR, undefined],
+        { foot: ['Totale', '', '', '', dur(sum(ov, (o) => o.minutes)), ...BANDS.map((b) => dur(sum(ov, (o) => o.effective[b]))), ...RATE_KEYS.map((k) => dur(sum(ov, (o) => o.byRate[k]))), dur(sum(ov, (o) => o.hours) * 60), ''] })
+    } else line(ws, 'Nessun intervento approvato nel periodo.')
+    const cols = Math.max(countFmt.length, 6 + BANDS.length + RATE_KEYS.length)
+    ws.columns = Array.from({ length: cols }, (_, i) => ({ width: i === 0 ? 16 : i === 1 ? 22 : i < 4 ? 17 : i === cols - 1 && ov.length ? 36 : 14 }))
   }
-  total(ws3, ['Totale', '', '', '', plural(ivs.length, 'intervento', 'interventi'), '', '',
-    ...RATE_KEYS.map((k) => sumBy(ivs, (o) => o.byRate[k]) / 60), sumBy(ivs, (o) => o.hours),
-    sumBy(ivs, (o) => o.minutes), ...BANDS.map((b) => sumBy(ivs, (o) => o.effective[b])), ''])
-  ws3.columns = [{ width: 26 }, { width: 32 }, { width: 12 }, { width: 13, style: { numFmt: 'dd/mm/yyyy' } }, { width: 24 },
-    { width: 16, style: { numFmt: 'dd/mm/yyyy hh:mm' } }, { width: 16, style: { numFmt: 'dd/mm/yyyy hh:mm' } },
-    ...RATE_KEYS.map(() => ({ width: 15, style: { numFmt: HRS } })), { width: 12 },
-    { width: 11 }, ...BANDS.map(() => ({ width: 12 })), { width: 40 }]
 
   wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: 0, visibility: 'visible' }]
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>

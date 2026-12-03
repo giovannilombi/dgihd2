@@ -334,13 +334,14 @@ esporta il file per l'ufficio paghe, che calcola gli importi con livello e RAL c
 - Periodo: mese, settimana oppure intervallo di date (sempre scritto nei file).
 - Export in Excel o in PDF, in un file unico oppure uno per turnista (archivio ZIP con un file per persona,
   stesso schema e dettaglio). File `AAAAMMGG-ARM-HD2-paghe-ore-<mese>.xlsx` (o `…-settimana-<lunedì>`,
-  `…-daAAAAMMGG_aAAAAMMGG`, con `-<persona>` per i file singoli). L'Excel ha 3 fogli:
-  1. Riepilogo per persona – turni per categoria, interventi, ore effettive per fascia, ore riconosciute
-     per voce;
-  2. Turni di reperibilità – giorno di riferimento, giorno della settimana, tipo di gettone (categoria), inizio,
-     fine, stato, interventi approvati e ore riconosciute del turno;
-  3. Interventi – giorno e categoria del turno, inizio, fine, durata, minuti per fascia, ore riconosciute
-     e ore per voce, nota.
+  `…-daAAAAMMGG_aAAAAMMGG`, con `-<persona>` per i file singoli). Excel e PDF hanno lo stesso contenuto
+  (nell'Excel un foglio per persona al posto della pagina; durate in ore:minuti, sommabili):
+  1. Riepilogo (se le persone sono più di una) – per persona turni per categoria (e programmati nel
+     previsionale), interventi, ore riconosciute per voce e totale;
+  2. per ogni persona: il suo riepilogo; i turni di reperibilità – giorno di riferimento, giorno della
+     settimana, tipo di gettone (categoria), inizio, fine, stato, interventi approvati e ore riconosciute del
+     turno; gli interventi approvati – giorno e tipo di gettone del turno, inizio e fine intervento, durata
+     effettiva e per fascia, ore riconosciute per voce e totale, nota.
 - Nessuna RAL, livello, importo o regola di calcolo nel file: le regole restano in questo documento e
   nella pagina Approccio.
 
