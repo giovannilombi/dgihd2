@@ -36,6 +36,11 @@ describe('solleciti a compilare', () => {
       '',
       'Il link è personale e vale fino al 22 dicembre. Ogni nuova comunicazione lo sostituisce: se non funziona, cerca la mail più recente oppure accedi alla tua area personale e conferma i turni da lì.',
       'In caso di problemi rivolgiti al tuo referente.',
+      '',
+      'Grazie',
+      '',
+      '--',
+      'Mail generata automaticamente dal tool ARMHD2 a valle di un controllo da parte di un amministratore.',
     ].join('\n'))
     expect(m.body).not.toMatch(/password/i)
     const one = reminderEmail(b, undefined, 'https://example.com/app/')

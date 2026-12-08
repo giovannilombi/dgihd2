@@ -53,6 +53,11 @@ describe('mail', () => {
       '',
       'Trovi il calendario aggiornato su: https://example.com/app/',
       'In caso di problemi rivolgiti al tuo referente.',
+      '',
+      'Grazie',
+      '',
+      '--',
+      'Mail generata automaticamente dal tool ARMHD2 a valle di un controllo da parte di un amministratore.',
     ].join('\n'))
   })
 

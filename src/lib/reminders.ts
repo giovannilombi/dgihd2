@@ -1,6 +1,6 @@
 import { confirmUrl, fmtExpiry } from './confirm'
 import type { DayStatusMap } from './dayStatus'
-import { shiftName, shiftWithHours, type NoticeEmail } from './notices'
+import { MAIL_FOOTER, shiftName, shiftWithHours, type NoticeEmail } from './notices'
 import type { Person } from './types'
 
 /**
@@ -53,6 +53,7 @@ export function reminderEmail(t: PersonTodo, email: string | undefined, appUrl: 
         ]
       : [`Conferma se ${one ? "l'hai svolto" : 'li hai svolti'} e indica gli interventi fatti oppure "Nessun intervento" nella tua area personale: ${appUrl}`]),
     'In caso di problemi rivolgiti al tuo referente.',
+    ...MAIL_FOOTER,
   ]
   return { to: email ?? '', subject: `Reperibilità: ${one ? 'conferma il turno terminato' : 'conferma i turni terminati'}`, body: body.join('\n') }
 }

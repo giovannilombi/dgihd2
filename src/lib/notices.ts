@@ -60,12 +60,15 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
 export interface NoticeEmail { to: string; subject: string; body: string }
 
+/** Chiusura di tutte le mail: ringraziamento e nota sull'origine della mail. */
+export const MAIL_FOOTER = ['', 'Grazie', '', '--', 'Mail generata automaticamente dal tool ARMHD2 a valle di un controllo da parte di un amministratore.']
+
 /** Mail per la persona: solo i suoi turni, nessun nome di colleghi e nessun dato economico. */
 export function noticeEmail(c: PersonChanges, appUrl: string): NoticeEmail {
   const lines = [`Ciao ${firstName(c.person.name)},`, 'un amministratore ha modificato i tuoi turni di reperibilità.', '']
   if (c.added.length) lines.push('Nuovi turni', ...c.added.map((s) => `- ${shiftWithHours(s)}`), '')
   if (c.removed.length) lines.push('Turni tolti', ...c.removed.map((s) => `- ${shiftWithHours(s)}`), '')
-  lines.push(`Trovi il calendario aggiornato su: ${appUrl}`, 'In caso di problemi rivolgiti al tuo referente.')
+  lines.push(`Trovi il calendario aggiornato su: ${appUrl}`, 'In caso di problemi rivolgiti al tuo referente.', ...MAIL_FOOTER)
   return { to: c.person.email ?? '', subject: 'Reperibilità: i tuoi turni sono cambiati', body: lines.join('\n') }
 }
 
