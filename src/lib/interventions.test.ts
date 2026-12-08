@@ -14,6 +14,8 @@ describe('stato degli interventi di un turno', () => {
     expect(shiftChip('2026-11-19|N', [], false, during).chip).toBe('running')
     expect(shiftChip('2026-11-19|N', [], false, after).chip).toBe('todo')
     expect(shiftChip('2026-11-19|N', [], true, after).chip).toBe('nothing')
+    expect(shiftChip('2026-11-19|N', [], false, after, true).chip).toBe('notdone')
+    expect(shiftChip('2026-11-19|N', [iv('a', 'pending')], false, after, true).chip).toBe('pending')
     expect(shiftChip('2026-11-19|N', [iv('a', 'pending'), iv('b', 'approved')], false, after)).toEqual({ chip: 'pending', count: 2 })
     expect(shiftChip('2026-11-19|N', [iv('a', 'approved'), iv('b', 'approved')], false, after)).toEqual({ chip: 'approved', count: 2 })
     expect(shiftChip('2026-11-19|N', [iv('a', 'rejected'), iv('b', 'approved')], false, after).chip).toBe('rejected')
@@ -64,10 +66,13 @@ describe('risposta di my_shifts', () => {
     const d = parseMyShifts({
       me: { id: 'p', name: 'Mario Rossi', color: '#123456' },
       rules: { otMinHours: 1, otToleranceMin: 'x' },
-      shifts: [{ slot: '2026-11-19|N', no_intervention: false, consuntivato: true }, { slot: 'foo' }],
+      shifts: [{ slot: '2026-11-19|N', no_intervention: false, consuntivato: true }, { slot: '2026-11-20|N', not_done: { note: 'scambio' } }, { slot: 'foo' }],
       interventions: [{ id: 'i', slot: '2026-11-19|N', start: '2026-11-19T22:40', end: '2026-11-20T00:15', status: 'approved' }],
     })
-    expect(d.shifts).toEqual([{ slot: '2026-11-19|N', noIntervention: false, consuntivato: true }])
+    expect(d.shifts).toEqual([
+      { slot: '2026-11-19|N', noIntervention: false, consuntivato: true, notDone: null },
+      { slot: '2026-11-20|N', noIntervention: false, consuntivato: false, notDone: { note: 'scambio' } },
+    ])
     expect(d.interventions[0]).toMatchObject({ id: 'i', personId: 'p', status: 'approved', end: '2026-11-20T00:15' })
     expect(d.rules).toEqual({ otMinHours: 1 })
     expect(() => parseMyShifts(null)).toThrow()

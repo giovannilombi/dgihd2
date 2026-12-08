@@ -5,7 +5,7 @@ import { callFeeText, fmtMinutes, recognizedHours } from '../../lib/overtime'
 import { SHIFT_CAT_HOURS, SHIFT_CAT_LABEL, SHIFT_CATS } from '../../lib/hoursReport'
 import { DEFAULT_PARAMS } from '../../lib/types'
 import { InterventionChip } from '../InterventionChip'
-import { Cards, DayChip, Faq, Field, Flow, List, LockGlyph, Mock, Note, P, PinGlyph, Steps, Table, Ui, UiBtn } from './kit'
+import { Cards, DayChip, Faq, Flow, List, LockGlyph, Mock, Note, P, PinGlyph, Steps, Table, Ui, UiBtn } from './kit'
 
 interface Sec { key: string; title: string; body: ReactNode }
 
@@ -159,7 +159,6 @@ function mineSection(): Sec {
 
 function turnista(c: GuideCtx): Sec[] {
   const p = { ...DEFAULT_PARAMS, ...c.p }
-  const example = recognizedHours(75, p)
   return [
     {
       key: 'turni', title: 'I tuoi turni',
@@ -179,28 +178,26 @@ function turnista(c: GuideCtx): Sec[] {
       </>,
     },
     {
-      key: 'compila', title: 'A fine turno, compila',
+      key: 'compila', title: 'A fine turno, conferma',
       body: <>
+        <P>Per ogni turno finito rispondi a <strong>Hai svolto questo turno?</strong> da <Ui>I miei interventi</Ui>, scheda <Ui>Da confermare</Ui> (il numero arancio dice quanti aspettano), oppure dal <strong>link personale</strong> che ti arriva per mail, senza dover accedere.</P>
         <Steps items={[
-          [<>Apri <Ui>I miei interventi</Ui></>, 'Il numero arancio sulla scheda dice quanti turni aspettano una tua risposta.'],
-          [<>Nella scheda <Ui>Da compilare</Ui> trovi il turno appena finito</>, <>Se non ti hanno chiamato premi <UiBtn small>Nessun intervento</UiBtn>: il turno è a posto. Altrimenti premi <UiBtn variant="primary" small>+ Intervento</UiBtn>.</>],
-          ['Scrivi inizio, fine e una nota', <>Per esempio il numero del ticket e cosa è successo, poi <UiBtn variant="primary" small>Segnala intervento</UiBtn>.</>],
+          [<UiBtn key="a" small>Sì, senza interventi</UiBtn>, 'Non ti hanno chiamato: il turno è confermato.'],
+          [<UiBtn key="b" small>Sì, con interventi</UiBtn>, 'Scrivi inizio, fine e una nota (per esempio il numero del ticket) per ogni chiamata: il turno è confermato dal primo intervento.'],
+          [<UiBtn key="c" small>No, non l'ho svolto io</UiBtn>, 'Per esempio per un cambio con un collega: aggiungi una nota se vuoi. Il tuo referente sistema il calendario.'],
         ]} />
-        <Mock caption="Le ore riconosciute si aggiornano mentre scrivi gli orari.">
-          <div className="rounded-xl border border-orange-200 bg-white p-3">
-            <div className="flex flex-wrap items-center gap-2">{chip('todo')}<strong className="text-sm text-slate-900">gio 26 nov · Notte</strong><span className="ml-auto flex gap-2"><UiBtn small>Nessun intervento</UiBtn><UiBtn variant="primary" small>+ Intervento</UiBtn></span></div>
-            <div className="mt-3 space-y-2.5 rounded-lg bg-slate-50 p-3">
-              <div className="grid max-w-sm grid-cols-2 gap-3"><Field label="Inizio" value="23:50" /><Field label="Fine" value="01:05" /></div>
-              <p className="text-xs text-slate-600">gio 26/11 23:50 → ven 27/11 01:05 · 1 h 15' → <strong>{ore(example)} riconosciute</strong></p>
-              <Field label="Nota" value="Ticket 4521: server non raggiungibile" />
-            </div>
+        <Mock caption="In cima vedi subito se manca qualcosa (arancione) o se è tutto compilato (verde).">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3 rounded-xl bg-orange-50 p-3 ring-2 ring-inset ring-orange-300"><span className="grid h-8 w-8 place-items-center rounded-full bg-orange-600 font-bold text-white">!</span><span className="font-bold text-orange-950">Ti manca 1 turno da confermare</span></div>
+            <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 ring-2 ring-inset ring-emerald-300"><span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600 font-bold text-white">✓</span><span className="font-bold text-emerald-950">Tutto compilato · Non devi fare altro</span></div>
           </div>
         </Mock>
         <List items={[
-          'Più chiamate nello stesso turno: un intervento per ognuna (puoi aggiungerne altri anche dalla scheda In approvazione).',
+          'Quando tutti i turni di un giorno sono confermati, il giorno risulta erogato da solo.',
           'Di notte, se passi la mezzanotte, scrivi gli orari come sono (23:50 → 01:05): al giorno giusto ci pensa l\'app.',
           'L\'intervento deve iniziare durante il turno e si segnala quando è finito.',
-          '"Nessun intervento" scelto per sbaglio? Premi Annulla nella stessa scheda e il turno torna da compilare.',
+          'Risposta sbagliata? Premi Modifica sul turno: puoi cambiarla finché il giorno non è chiuso.',
+          'Il link della mail vale 14 giorni e ogni nuova mail lo sostituisce: se non funziona, cerca la mail più recente oppure accedi all\'app.',
         ]} />
       </>,
     },
@@ -209,7 +206,7 @@ function turnista(c: GuideCtx): Sec[] {
       body: <>
         <P>Ogni intervento lo approva il capo del tuo team oppure un PM. Finché è in approvazione puoi cambiarlo con <Ui>Modifica</Ui> o toglierlo con <Ui>Elimina</Ui>.</P>
         <Flow steps={[
-          { top: chip('todo'), label: 'Da compilare', sub: 'turno finito' },
+          { top: chip('todo'), label: 'Da confermare', sub: 'turno finito' },
           { top: chip('pending'), label: 'In approvazione', sub: 'puoi ancora modificarlo' },
           { top: chip('approved'), label: 'Approvato', sub: 'definitivo, va in busta paga' },
         ]} />
@@ -243,7 +240,8 @@ function turnista(c: GuideCtx): Sec[] {
     {
       key: 'faq', title: 'Domande frequenti',
       body: <Faq items={[
-        ['Ho dimenticato di compilare', 'Il turno resta in Da compilare: puoi farlo finché il giorno non è consuntivato.'],
+        ['Ho dimenticato di confermare', 'Il turno resta in Da confermare: puoi farlo finché il giorno non è consuntivato. Ti può arrivare un sollecito per mail con il link personale.'],
+        ['Il link della mail non funziona', 'È scaduto o è stato sostituito da una mail più recente: apri il link dell\'ultima mail oppure accedi all\'app e conferma da I miei interventi.'],
         ['Ho sbagliato un orario', 'Modificalo finché è in approvazione. Se è già approvato, chiedi al capo del tuo team di riportarlo in approvazione.'],
         ['Non vedo i miei turni in blu', 'Il tuo account non è collegato alla tua scheda nel piano: scrivi allo Space admin.'],
         ['Non riesco a segnalare un intervento', 'Controlla che inizi durante il tuo turno e che sia già finito. Se il giorno è consuntivato, avvisa il capo del tuo team.'],
@@ -339,7 +337,7 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
           { top: <DayChip state="consuntivato" />, label: 'Consuntiva', sub: c.full ? 'anche tutto il mese, dalle pagine Riepilogo e Consuntivo' : 'anche tutto il mese, dalla pagina Riepilogo' },
         ]} />
         <List items={[
-          <><strong>Erogato</strong>: il turno è stato coperto davvero. Da quel momento turni e persone del giorno non si cambiano più ed entrano nel consuntivo.</>,
+          <><strong>Erogato</strong>: il turno è stato coperto davvero. Da quel momento turni e persone del giorno non si cambiano più ed entrano nel consuntivo. Il giorno diventa erogato <strong>da solo</strong> quando i turnisti confermano tutti i suoi turni (interventi o "Nessun intervento") e l'ultimo è finito; altrimenti lo segni tu.</>,
           <><strong>Consuntivato</strong>: dopo aver deciso sugli interventi del giorno. Nessuno può più aggiungerne o cambiarli.</>,
           gov
             ? <><Ui>Sblocca</Ui> torna indietro di un passo alla volta: lo fanno il capo del team o lo Space admin, e il motivo resta nella traccia.</>
@@ -355,12 +353,13 @@ function planner(c: GuideCtx, gov: boolean): Sec[] {
         <List items={gov ? [
           c.full ? 'Vedi gli interventi di tutti i team, con ore e importi.' : 'Vedi gli interventi di tutti i team, con le ore per fascia.',
           'Approvano il capo del team della persona, i PM e lo Space admin: tu controlli che nessun intervento resti in attesa.',
-          <><Ui>Da compilare</Ui>: turni finiti senza risposta del turnista. Sollecitalo prima che il giorno venga consuntivato.</>,
+          <><Ui>Da compilare</Ui>: turni finiti senza risposta del turnista. Sollecitalo prima che il giorno venga consuntivato: <UiBtn variant="primary" small>Sollecita via mail</UiBtn> prepara in Outlook una mail per persona con i suoi turni da confermare e il suo link personale; la colonna Ultimo sollecito dice chi è già stato sollecitato e quando. In viola, Da verificare: turni segnalati come non svolti.</>,
         ] : [
           <><UiBtn variant="approve" small>Approva</UiBtn> se orari e nota sono in ordine.</>,
           <><UiBtn variant="danger" small>Rifiuta</UiBtn> chiede sempre un motivo: il turnista lo vede, corregge e rimanda.</>,
           <>Approvato per errore? Dal filtro Approvati: <Ui>Riporta in approvazione</Ui>.</>,
-          <><Ui>Da compilare</Ui>: turni finiti senza risposta. Sollecita la persona prima di consuntivare.</>,
+          <><Ui>Da compilare</Ui>: turni finiti senza risposta. Sollecita la persona prima di consuntivare: <UiBtn variant="primary" small>Sollecita via mail</UiBtn> prepara in Outlook una mail per ciascuna persona del tuo team con i suoi turni da confermare e il suo link personale; la colonna Ultimo sollecito dice chi è già stato sollecitato e quando.</>,
+          <>In viola, <strong>Da verificare</strong>: turni che la persona dice di non aver svolto. Assegna il turno a chi l'ha svolto davvero (lo confermerà) oppure segna tu il giorno erogato.</>,
           'Approvano anche i PM e lo Space admin. I tuoi interventi li approvano un PM o lo Space admin.',
         ]} />
       </>,
@@ -570,6 +569,7 @@ function pm(c: GuideCtx): Sec[] {
       key: 'compilare', title: 'Chi deve ancora rispondere',
       body: <>
         <P>Il filtro <Ui>Da compilare</Ui> elenca i turni finiti per cui il turnista non ha ancora indicato interventi o "Nessun intervento". Sollecitalo: il giorno va chiuso solo quando tutti hanno risposto.</P>
+        <P><UiBtn variant="primary" small>Sollecita via mail</UiBtn> prepara in Outlook una mail per persona con i suoi turni da confermare e il suo link personale (si apre senza accedere; ogni nuova mail sostituisce il link precedente): controllala, premi Invia, poi segna la persona come sollecitata. La colonna <Ui>Ultimo sollecito</Ui> dice chi è già stato sollecitato e quando; i giorni consuntivati restano fuori, perché lì non si può più compilare.</P>
         <Flow steps={[
           { top: chip('todo'), label: 'Da compilare', sub: 'sollecita il turnista' },
           { top: chip('pending'), label: 'In approvazione', sub: 'tocca a te o al capo del team' },

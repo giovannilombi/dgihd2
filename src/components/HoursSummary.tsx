@@ -19,6 +19,8 @@ interface Props {
   days: DayStatusMap
   interventions: Intervention[]
   noInt: ReadonlySet<string>
+  /** Turni segnalati come non svolti: non contano tra quelli ancora da compilare */
+  notDone?: ReadonlySet<string>
   /** Team proposto all'apertura (il Director parte dal proprio); null = tutti */
   defaultTeam?: TeamId | null
   /** Riepilogo limitato a un team (Director non abilitato a tutti i team); null = nessun team, undefined = libero */
@@ -133,7 +135,7 @@ function Shifts({ done, planned, forecast, strong = false }: { done: number; pla
  * giorno di inizio) e gli interventi approvati in ore, per fascia. Da qui si consuntiva il mese e si
  * esporta il file per l'ufficio paghe.
  */
-export function HoursSummary({ people, assignments, params, days, interventions, noInt, defaultTeam = null, lockedTeam, canCloseMonth = false, onCloseMonth }: Props) {
+export function HoursSummary({ people, assignments, params, days, interventions, noInt, notDone, defaultTeam = null, lockedTeam, canCloseMonth = false, onCloseMonth }: Props) {
   const teams = useTeams()
   const { months, weeks } = useMemo(() => payPeriods(), [])
   const today = romeToday()
@@ -156,7 +158,7 @@ export function HoursSummary({ people, assignments, params, days, interventions,
   const period: PayPeriod = kind === 'month' ? months.find((m) => m.key === monthSel)!
     : kind === 'week' ? weeks.find((w) => w.key === weekSel)!
     : rangeError ? thisMonth : rangePeriod(rangeFrom, rangeTo)
-  const input = useMemo(() => ({ people, assignments, params, days, interventions, noInt, now: romeNow() }), [people, assignments, params, days, interventions, noInt])
+  const input = useMemo(() => ({ people, assignments, params, days, interventions, noInt, notDone, now: romeNow() }), [people, assignments, params, days, interventions, noInt, notDone])
   const base = useMemo(() => buildHoursReport(input, period, team, { forecast }), [input, period, team, forecast])
   const report = useMemo(() => (selected.length ? buildHoursReport(input, period, team, { forecast, persons: selected }) : base), [base, input, period, team, forecast, selected])
   // nel filtro: le persone con reperibilità o interventi nel periodo, più quelle già scelte

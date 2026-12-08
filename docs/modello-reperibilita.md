@@ -261,7 +261,35 @@ Altre regole dell'art. 7 rilevanti:
   stesso senza mail. Ogni avviso resta nello Storico, in Attività.
 - All'attivazione i turni già assegnati da quel giorno in poi sono stati considerati comunicati.
 
-### 8.2 Storico delle modifiche
+### 8.2 Solleciti a compilare
+
+- In Interventi → Da compilare, **Sollecita via mail** (Space admin, Governance e PM per tutte le persone,
+  Director per quelle del proprio team): una mail per persona con i turni terminati e non ancora confermati
+  e il suo link personale (8.3), esclusi i giorni consuntivati e i turni segnalati come non svolti. Come per
+  gli avvisi, la mail la prepara l'app e parte da Outlook di chi la invia.
+- Dopo l'invio la persona si segna come sollecitata (funzione `mark_reminded`, tabella `shift_reminders`
+  con l'ultimo sollecito di ogni turno, visibile nella colonna "Ultimo sollecito"). Le email per il PM
+  arrivano dalla funzione `reminder_contacts`, solo per le persone che può sollecitare. Ogni sollecito resta
+  nello Storico, in Attività.
+
+### 8.3 Conferma dei turni ed erogato automatico
+
+- Per ogni turno finito il turnista risponde "Hai svolto questo turno?": *Sì, senza interventi* ("Nessun
+  intervento"), *Sì, con interventi* (il turno è confermato dal primo) oppure *No, non l'ho svolto io* (tabella
+  `shift_not_done`, nota facoltativa). Le risposte si escludono a vicenda e si correggono finché il giorno non è
+  consuntivato.
+- **Link personale** nella mail di sollecito (`create_shift_link`, chi può sollecitare la persona): codice
+  casuale di 64 caratteri, nel database solo la sua impronta (`shift_links`), valido 14 giorni, uno solo per
+  persona (ogni nuova mail lo sostituisce). La pagina `#/conferma/<codice>` si apre senza accedere e mostra
+  solo i turni finiti e non consuntivati della persona negli ultimi 60 giorni (`link_view`); le risposte
+  passano da `link_action`, con le stesse regole dell'app, e nello Storico risultano "dal link". Link scaduto
+  o sostituito: la pagina invita a cercare la mail più recente o ad accedere all'area personale.
+- **Erogato automatico**: quando tutti i turni assegnati di un giorno hanno una conferma (interventi o
+  "Nessun intervento") e l'ultimo è finito, il giorno diventa erogato da solo (`try_auto_erogato`, alla
+  conferma e ogni 15 minuti con `pg_cron`), con la traccia "Automatico · Turni confermati da …". Un turno
+  "non svolto" non conferma: il capo del team sistema il calendario o segna erogato a mano.
+
+### 8.4 Storico delle modifiche
 
 - Chi lo vede: Space admin; Governance in sola lettura. Solo lo Space admin ripristina.
 - **Turni**: ogni assegnazione, sostituzione, puntina e "giorno non richiesto", con autore e ora. Le modifiche
@@ -275,7 +303,7 @@ Altre regole dell'art. 7 rilevanti:
 - **Dati e parametri**: parametri, anagrafica, team, account e impostazioni, con il valore prima e dopo. Per
   livello e RAL si registra solo che sono cambiati, mai i valori.
 - **Attività**: erogato, consuntivato e sblocchi (da `day_status_log`), interventi inseriti, modificati,
-  eliminati, approvati e rifiutati, "Nessun intervento", avvisi dei cambi turno.
+  eliminati, approvati e rifiutati, "Nessun intervento", avvisi dei cambi turno, solleciti a compilare.
 - Implementazione: trigger del database (`plan_sessions`, `plan_changes`, `data_changes`, `activity_log`),
   quindi ogni modifica viene registrata qualunque sia la sua origine. Funzione `restore_plan_session`, solo
   Space admin.

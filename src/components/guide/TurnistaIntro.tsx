@@ -13,7 +13,7 @@ export function TurnistaIntro({ toFill, rejected, onOpenGuide, onGoInterventions
 }) {
   const [closed, setClosed] = useState(introClosed)
   const close = () => { setIntroClosed(true); setClosed(true) }
-  const todo = [toFill > 0 && `${toFill} ${toFill === 1 ? 'turno da compilare' : 'turni da compilare'}`, rejected > 0 && `${rejected} ${rejected === 1 ? 'intervento rifiutato da correggere' : 'interventi rifiutati da correggere'}`].filter(Boolean).join(' e ')
+  const todo = [toFill > 0 && `${toFill} ${toFill === 1 ? 'turno da confermare' : 'turni da confermare'}`, rejected > 0 && `${rejected} ${rejected === 1 ? 'intervento rifiutato da correggere' : 'interventi rifiutati da correggere'}`].filter(Boolean).join(' e ')
 
   return (
     <>
@@ -44,8 +44,8 @@ export function TurnistaIntro({ toFill, rejected, onOpenGuide, onGoInterventions
             <Step n={1} title="Guarda i tuoi turni" text={'Sono evidenziati in blu nel calendario e nell\'elenco "I miei turni".'}>
               <span className="rounded-md bg-blue-700 px-2 py-0.5 text-xs font-semibold text-white">Sei di turno</span>
             </Step>
-            <Step n={2} title="A fine turno, compila" text={'In "I miei interventi": "Nessun intervento" oppure "+ Intervento" con orari e nota.'}>
-              <span className="flex flex-wrap gap-1.5"><UiBtn small>Nessun intervento</UiBtn><UiBtn variant="primary" small>+ Intervento</UiBtn></span>
+            <Step n={2} title="A fine turno, conferma" text={'In "I miei interventi" (o dal link della mail): "Hai svolto questo turno?" Sì senza interventi, sì con interventi, oppure no.'}>
+              <span className="flex flex-wrap gap-1.5"><UiBtn small>Sì, senza interventi</UiBtn><UiBtn small>Sì, con interventi</UiBtn></span>
             </Step>
             <Step n={3} title="Segui l'approvazione" text="Il capo del tuo team approva. Se rifiuta, correggi e rimanda.">
               <span className="flex flex-wrap items-center gap-1.5"><InterventionChip info={{ chip: 'pending', count: 1 }} /><span className="text-slate-300" aria-hidden>→</span><InterventionChip info={{ chip: 'approved', count: 1 }} /></span>

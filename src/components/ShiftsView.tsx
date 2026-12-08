@@ -48,7 +48,7 @@ export function TurnistaApp({ profile, onLogout, onChangePassword }: { profile: 
   const go = (p: 'calendario' | 'interventi') => { setPage(p); history.replaceState(null, '', p === 'interventi' ? '#/interventi' : '#/'); window.scrollTo(0, 0) }
   const mine = useMyShifts(true)
   const ivMap = bySlot(mine.data?.interventions ?? [])
-  const toFill = (mine.data?.shifts ?? []).filter((s) => !s.consuntivato && shiftChip(s.slot, ivMap[s.slot] ?? [], s.noIntervention, romeNow()).chip === 'todo').length
+  const toFill = (mine.data?.shifts ?? []).filter((s) => !s.consuntivato && shiftChip(s.slot, ivMap[s.slot] ?? [], s.noIntervention, romeNow(), !!s.notDone).chip === 'todo').length
   const rejected = (mine.data?.interventions ?? []).filter((x) => x.status === 'rejected').length
   const guide = useGuide('turnista')
   const openGuide = guide.show
@@ -83,7 +83,7 @@ export function TurnistaApp({ profile, onLogout, onChangePassword }: { profile: 
               <button key={id} type="button" onClick={() => go(id)} aria-current={page === id ? 'page' : undefined}
                 className={`rounded-md px-2.5 py-1.5 font-medium ${page === id ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
                 {label}
-                {id === 'interventi' && toFill + rejected > 0 && <span className="ml-1.5 rounded-full bg-orange-100 px-1.5 text-xs font-semibold text-orange-900 ring-1 ring-orange-300" title="Turni da compilare o interventi rifiutati">{toFill + rejected}</span>}
+                {id === 'interventi' && toFill + rejected > 0 && <span className="ml-1.5 rounded-full bg-orange-100 px-1.5 text-xs font-semibold text-orange-900 ring-1 ring-orange-300" title="Turni da confermare o interventi rifiutati">{toFill + rejected}</span>}
               </button>
             ))}
           </nav>

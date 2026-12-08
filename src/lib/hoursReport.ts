@@ -80,6 +80,8 @@ export interface HoursInput {
   interventions: Intervention[]
   /** Turni con "Nessun intervento" dichiarato */
   noInt: ReadonlySet<string>
+  /** Turni segnalati come non svolti (non sono "da compilare") */
+  notDone?: ReadonlySet<string>
   /** Ora attuale (Europe/Rome) per riconoscere i turni finiti e ancora da compilare */
   now: string
 }
@@ -94,7 +96,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * solo quelli effettuati e approvati.
  */
 export function buildHoursReport(input: HoursInput, period: PayPeriod, team: TeamId | null = null, { forecast = false, person: only, persons }: { forecast?: boolean; person?: string; persons?: readonly string[] } = {}): HoursReport {
-  const { people, assignments, params, days, interventions, noInt, now } = input
+  const { people, assignments, params, days, interventions, noInt, notDone, now } = input
   const chosen = persons?.length ? new Set(persons) : null
   const inTeam = (p: Person | undefined): p is Person => !!p && (!team || p.team === team) && (!only || p.id === only) && (!chosen || chosen.has(p.id))
   const byId = new Map(people.map((p) => [p.id, p]))
@@ -107,7 +109,7 @@ export function buildHoursReport(input: HoursInput, period: PayPeriod, team: Tea
     const s = SLOT_BY_ID[slot]
     const person = byId.get(pid)
     if (!s || !inTeam(person) || !inPeriod(s.date)) continue
-    if (shiftChip(slot, (ivBySlot[slot] ?? []).filter((x) => x.personId === pid), noInt.has(slot), now).chip === 'todo') todo++
+    if (shiftChip(slot, (ivBySlot[slot] ?? []).filter((x) => x.personId === pid), noInt.has(slot), now, !!notDone?.has(slot)).chip === 'todo') todo++
     const state = dayState(days, s.date)
     if (state === 'aperto' && !forecast) { notErogati++; continue }
     const w = shiftWindow(slot)

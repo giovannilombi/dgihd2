@@ -31,7 +31,7 @@ export const rowToIntervention = (r: InterventionRow): Intervention => ({
 })
 
 /** Stato di un turno rispetto agli interventi, per i chip del calendario e degli elenchi. */
-export type ShiftChip = 'future' | 'running' | 'todo' | 'nothing' | 'pending' | 'approved' | 'rejected'
+export type ShiftChip = 'future' | 'running' | 'todo' | 'nothing' | 'notdone' | 'pending' | 'approved' | 'rejected'
 export interface ShiftChipInfo { chip: ShiftChip; count: number }
 
 /**
@@ -39,9 +39,10 @@ export interface ShiftChipInfo { chip: ShiftChip; count: number }
  * - rifiutato (rosso) se c'è un intervento rifiutato da correggere;
  * - approvati (verde) se tutti gli interventi sono approvati;
  * - nessun intervento (grigio) se dichiarato;
+ * - non svolto (viola) se il turnista ha segnalato di non averlo svolto: lo verifica il capo del team;
  * - da compilare (arancio) se il turno è finito senza dichiarazione.
  */
-export function shiftChip(slot: string, ivs: Intervention[], noIntervention: boolean, nowStamp: string): ShiftChipInfo {
+export function shiftChip(slot: string, ivs: Intervention[], noIntervention: boolean, nowStamp: string, notDone = false): ShiftChipInfo {
   const pending = ivs.filter((x) => x.status === 'pending').length
   const rejected = ivs.filter((x) => x.status === 'rejected').length
   const approved = ivs.filter((x) => x.status === 'approved').length
@@ -49,6 +50,7 @@ export function shiftChip(slot: string, ivs: Intervention[], noIntervention: boo
   if (rejected) return { chip: 'rejected', count: rejected }
   if (approved) return { chip: 'approved', count: approved }
   if (noIntervention) return { chip: 'nothing', count: 0 }
+  if (notDone) return { chip: 'notdone', count: 0 }
   const w = shiftWindow(slot)
   if (nowStamp >= w.end) return { chip: 'todo', count: 0 }
   return { chip: nowStamp >= w.start ? 'running' : 'future', count: 0 }
@@ -99,7 +101,7 @@ export interface MyShifts {
   me: { id: string; name: string; color: string } | null
   /** Regole di conteggio delle ore (minimo e tolleranza) dai parametri */
   rules?: Partial<Pick<Params, 'otMinHours' | 'otToleranceMin'>>
-  shifts: { slot: string; noIntervention: boolean; consuntivato: boolean }[]
+  shifts: { slot: string; noIntervention: boolean; consuntivato: boolean; notDone: { note: string | null } | null }[]
   interventions: Intervention[]
 }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -107,7 +109,10 @@ export function parseMyShifts(raw: unknown): MyShifts {
   if (!isObj(raw)) throw new Error('risposta del server non valida')
   const me = isObj(raw.me) && typeof raw.me.id === 'string' ? { id: raw.me.id, name: String(raw.me.name ?? ''), color: String(raw.me.color ?? '#1d4ed8') } : null
   const shifts = (Array.isArray(raw.shifts) ? raw.shifts : []).filter((s): s is Record<string, unknown> => isObj(s) && typeof s.slot === 'string' && !!SLOT_BY_ID[s.slot as string])
-    .map((s) => ({ slot: s.slot as string, noIntervention: s.no_intervention === true, consuntivato: s.consuntivato === true }))
+    .map((s) => ({
+      slot: s.slot as string, noIntervention: s.no_intervention === true, consuntivato: s.consuntivato === true,
+      notDone: isObj(s.not_done) ? { note: typeof s.not_done.note === 'string' ? s.not_done.note : null } : null,
+    }))
   const interventions = (Array.isArray(raw.interventions) ? raw.interventions : []).filter(isObj).map((x) => rowToIntervention({
     id: String(x.id), slot_id: String(x.slot), person_id: me?.id ?? '', start_at: String(x.start), end_at: String(x.end), note: (x.note as string) ?? null,
     status: String(x.status), reject_reason: (x.reject_reason as string) ?? null, resend_comment: (x.resend_comment as string) ?? null,

@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SLOT_BY_ID, SLOT_HOURS, SLOT_LABEL, fmtDay } from '../lib/calendar'
-import { romeNow } from '../lib/dayStatus'
-import type { Me } from '../lib/roles'
+import { romeNow, type DayStatusMap } from '../lib/dayStatus'
+import { isDirectorOf, type Me } from '../lib/roles'
+import { fmtReminder, reminderEmail, reminderKey, todoByPerson } from '../lib/reminders'
+import { markReminded, useReminders } from '../lib/useReminders'
+import { shiftWithHours } from '../lib/notices'
+import { MailDialog } from './MailDialog'
 import { fmtEur } from '../lib/economics'
 import { amountsVisible, bySlot, canDecide, payRal, shiftChip, type Intervention, type IvStatus } from '../lib/interventions'
 import { BANDS, BAND_LABEL, callFeeText, fmtMinutes, personOvertime, type PaidIntervention } from '../lib/overtime'
 import { teamLabel, type TeamDir } from '../lib/teams'
 import type { Assignments, Params, Person } from '../lib/types'
-import { decideIntervention } from '../lib/useInterventions'
+import { decideIntervention, type NotDone } from '../lib/useInterventions'
+import { createShiftLink } from '../lib/useReminders'
 import { InterventionChip } from './InterventionChip'
 import { Button } from './ui'
 
@@ -21,12 +26,18 @@ const shiftLabel = (slot: string) => { const s = SLOT_BY_ID[slot]; return s ? `$
 interface Props {
   ivs: Intervention[]
   noInt: Set<string>
+  /** Turni segnalati come non svolti dal turnista (da verificare) */
+  notDone: ReadonlyMap<string, NotDone>
   people: Person[]
   assignments: Assignments
   params: Params
   me: Me
   myPersonId: string | null
   teams: TeamDir
+  /** Giorni erogati e consuntivati: nei consuntivati non si sollecita (non si può più compilare). */
+  days: DayStatusMap
+  /** Link all'app per le mail di sollecito. */
+  appUrl: string
 }
 
 /**
@@ -34,7 +45,7 @@ interface Props {
  * persona. Approvano e rifiutano i Director del team della persona, i PM (tutti i team) e lo space admin;
  * un intervento approvato o rifiutato si può riportare in approvazione.
  */
-export function InterventionsReview({ ivs, noInt, people, assignments, params, me, myPersonId, teams }: Props) {
+export function InterventionsReview({ ivs, noInt, notDone, people, assignments, params, me, myPersonId, teams, days, appUrl }: Props) {
   const [tab, setTab] = useState<Tab>('pending')
   const [sort, setSort] = useState<Sort>('date')
   const [team, setTeam] = useState('')
@@ -62,10 +73,23 @@ export function InterventionsReview({ ivs, noInt, people, assignments, params, m
   const counts = { pending: ivs.filter((x) => x.status === 'pending').length, approved: ivs.filter((x) => x.status === 'approved').length, rejected: ivs.filter((x) => x.status === 'rejected').length }
   const ivBySlot = bySlot(ivs)
   const todo = Object.entries(assignments)
-    .filter(([sid, pid]) => byId.has(pid) && shiftChip(sid, ivBySlot[sid] ?? [], noInt.has(sid), stamp).chip === 'todo')
+    .filter(([sid, pid]) => byId.has(pid) && shiftChip(sid, ivBySlot[sid] ?? [], noInt.has(sid), stamp, notDone.get(sid)?.personId === pid).chip === 'todo')
     .map(([sid, pid]) => ({ sid, person: byId.get(pid)! }))
     .filter((x) => !team || x.person.team === team)
     .sort((a, b) => a.sid.localeCompare(b.sid))
+  // Segnalati come non svolti dalla persona ancora assegnata: il capo del team sistema il calendario e l'erogato
+  const toCheck = Object.entries(assignments)
+    .filter(([sid, pid]) => byId.has(pid) && notDone.get(sid)?.personId === pid && !(ivBySlot[sid] ?? []).length && !days[sid.slice(0, 10)]?.consuntivatoAt)
+    .map(([sid, pid]) => ({ sid, person: byId.get(pid)!, note: notDone.get(sid)!.note }))
+    .filter((x) => !team || x.person.team === team)
+    .sort((a, b) => a.sid.localeCompare(b.sid))
+
+  // Solleciti a compilare: Space admin, Governance e PM per tutti, il Director per le persone del suo team
+  const remindRole = me.role === 'super_admin' || me.role === 'governance' || me.role === 'pm' || me.role === 'director'
+  const canRemind = (p: Person) => me.role === 'super_admin' || me.role === 'governance' || me.role === 'pm' || isDirectorOf(p.team, me)
+  const { reminders, emails } = useReminders(remindRole)
+  const [remindOpen, setRemindOpen] = useState(false)
+  const remindable = remindRole ? todoByPerson(todo, days, canRemind) : []
 
   const cmp = (a: Intervention, b: Intervention) => {
     const pa = byId.get(a.personId), pb = byId.get(b.personId)
@@ -114,21 +138,51 @@ export function InterventionsReview({ ivs, noInt, people, assignments, params, m
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
 
       {tab === 'todo' ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead><tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500"><th className="py-2 pr-3 font-medium">Turno</th><th className="py-2 pr-3 font-medium">Turnista</th><th className="py-2 pr-3 font-medium">Team</th><th className="py-2 font-medium">Stato</th></tr></thead>
-            <tbody>
-              {todo.map(({ sid, person }) => (
-                <tr key={sid} className="border-b border-slate-100">
-                  <td className="py-2 pr-3">{shiftLabel(sid)} <span className="text-slate-400">{SLOT_HOURS[SLOT_BY_ID[sid].kind]}</span></td>
-                  <td className="py-2 pr-3 font-medium text-slate-900">{person.name}</td>
-                  <td className="py-2 pr-3 text-slate-600">{teamLabel(teams, person.team) || '—'}</td>
-                  <td className="py-2"><InterventionChip info={{ chip: 'todo', count: 0 }} /></td>
-                </tr>
-              ))}
-              {!todo.length && <tr><td colSpan={4} className="py-6 text-center text-slate-500">Tutti i turni finiti sono compilati.</td></tr>}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          {toCheck.length > 0 && (
+            <div className="rounded-lg bg-violet-50 px-3 py-2.5 text-sm text-violet-950 ring-1 ring-inset ring-violet-200">
+              <p className="font-semibold">Da verificare: {toCheck.length === 1 ? '1 turno segnalato come non svolto' : `${toCheck.length} turni segnalati come non svolti`}</p>
+              <p className="mt-0.5 text-violet-900">Assegna il turno a chi l'ha svolto davvero (che lo confermerà) oppure segna il giorno erogato dal calendario.</p>
+              <ul className="mt-2 space-y-1">
+                {toCheck.map((x) => (
+                  <li key={x.sid} className="flex flex-wrap items-center gap-2">
+                    <InterventionChip info={{ chip: 'notdone', count: 0 }} />
+                    <span className="font-medium">{shiftLabel(x.sid)}</span>
+                    <span>· {x.person.name}</span>
+                    {x.note && <span className="text-violet-800">· «{x.note}»</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {remindRole && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-950 ring-1 ring-inset ring-orange-200">
+              <span className="flex-1">{remindable.length
+                ? <>Puoi sollecitare <strong>{remindable.length} {remindable.length === 1 ? 'persona' : 'persone'}</strong> a compilare i turni terminati: una mail per persona, preparata in Outlook.</>
+                : 'Nessuno da sollecitare: i turni da compilare sono di giorni consuntivati o di persone di altri team.'}</span>
+              {remindable.length > 0 && <Button variant="primary" onClick={() => setRemindOpen(true)}>Sollecita via mail</Button>}
+            </div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead><tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500"><th className="py-2 pr-3 font-medium">Turno</th><th className="py-2 pr-3 font-medium">Turnista</th><th className="py-2 pr-3 font-medium">Team</th><th className="py-2 pr-3 font-medium">Stato</th>{remindRole && <th className="py-2 font-medium">Ultimo sollecito</th>}</tr></thead>
+              <tbody>
+                {todo.map(({ sid, person }) => {
+                  const r = reminders[reminderKey(person.id, sid)]
+                  return (
+                    <tr key={sid} className="border-b border-slate-100">
+                      <td className="py-2 pr-3">{shiftLabel(sid)} <span className="text-slate-400">{SLOT_HOURS[SLOT_BY_ID[sid].kind]}</span></td>
+                      <td className="py-2 pr-3 font-medium text-slate-900">{person.name}</td>
+                      <td className="py-2 pr-3 text-slate-600">{teamLabel(teams, person.team) || '—'}</td>
+                      <td className="py-2 pr-3"><InterventionChip info={{ chip: 'todo', count: 0 }} /></td>
+                      {remindRole && <td className="py-2 text-slate-600">{r ? fmtReminder(r) : '—'}</td>}
+                    </tr>
+                  )
+                })}
+                {!todo.length && <tr><td colSpan={remindRole ? 5 : 4} className="py-6 text-center text-slate-500">Tutti i turni finiti sono compilati.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -192,6 +246,40 @@ export function InterventionsReview({ ivs, noInt, people, assignments, params, m
           </table>
           {anyAmounts && <p className="mt-2 text-xs text-slate-500">Importo = straordinario CCNL per fascia + {callFeeText(params.callFee)}. * stimato: entra nel consuntivo solo se approvato. Le prime {params.otDayFirstHours} ore feriali diurne si contano per giorno su tutti gli interventi della persona.</p>}
         </div>
+      )}
+      {remindOpen && (
+        <MailDialog
+          title="Sollecita a compilare"
+          intro={<>Per ogni persona, i turni terminati senza interventi né "Nessun intervento". <strong>Apri in Outlook</strong> prepara la mail già scritta dalla tua casella: controllala, premi Invia, poi torna qui e segna la persona come sollecitata.</>}
+          how={[
+            'Ci sono i turni finiti (dopo l\'orario di fine) senza risposta; esclusi i giorni consuntivati, dove non si può più compilare.',
+            me.role === 'director' ? 'Vedi le persone del tuo team.' : 'Vedi le persone di tutti i team.',
+            'La mail contiene solo i turni della persona e il suo link personale: aprendolo conferma i turni senza dover accedere. Preparare una nuova mail crea un nuovo link e rende non valido quello inviato prima.',
+            'Quando tutti i turni di un giorno sono confermati, il giorno diventa erogato da solo; i turni segnalati come non svolti restano da verificare.',
+            <><strong>Segna come sollecitata</strong> registra il sollecito (data e chi l'ha fatto, visibili nella colonna Ultimo sollecito); <strong>Già sollecitata</strong> fa lo stesso senza mail, per esempio se l'hai già sentita a voce.</>,
+            'Quando la persona compila, il turno esce da questo elenco.',
+          ]}
+          rows={remindable.map((t) => ({
+            id: t.person.id,
+            name: t.person.name,
+            mail: reminderEmail(t, emails.get(t.person.id) ?? t.person.email, appUrl),
+            prepare: async () => {
+              const link = await createShiftLink(t.person.id)
+              return reminderEmail(t, emails.get(t.person.id) ?? t.person.email, appUrl, link)
+            },
+            blocks: [{
+              title: t.slots.length === 1 ? 'Turno da compilare' : 'Turni da compilare', tone: 'amber' as const,
+              lines: t.slots.map((s) => { const r = reminders[reminderKey(t.person.id, s)]; return { key: s, text: shiftWithHours(s), note: r ? `Già sollecitato: ${fmtReminder(r)}` : undefined } }),
+            }],
+          }))}
+          empty="Nessuno da sollecitare: tutti i turni finiti sono compilati."
+          markLabel="Segna come sollecitata"
+          skipLabel="Già sollecitata"
+          skipTitle="Hai già sollecitato la persona in altro modo (per esempio a voce): nessuna mail"
+          doneText={(name, sent) => `${name}: ${sent ? 'segnata come sollecitata' : 'segnata come già sollecitata, senza mail'}.`}
+          onMark={(id, sent) => markReminded(remindable.find((t) => t.person.id === id)!, sent)}
+          onClose={() => setRemindOpen(false)}
+        />
       )}
     </div>
   )

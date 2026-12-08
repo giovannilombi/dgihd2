@@ -9,7 +9,7 @@ const ICON = {
 
 const n = (k: number) => (k === 1 ? '1 intervento' : `${k} interventi`)
 
-/** Chip dello stato degli interventi di un turno (giallo in approvazione, verde approvati, arancio da compilare, grigio nessuno). */
+/** Chip dello stato degli interventi di un turno (giallo in approvazione, verde approvati, arancio da compilare, grigio nessuno, viola non svolto). */
 export function InterventionChip({ info, className = '' }: { info: ShiftChipInfo; className?: string }) {
   const base = `inline-flex items-center gap-1 self-start whitespace-nowrap rounded-md px-1.5 py-px text-[10px] font-semibold ring-1 ring-inset ${className}`
   switch (info.chip) {
@@ -18,6 +18,7 @@ export function InterventionChip({ info, className = '' }: { info: ShiftChipInfo
     case 'rejected': return <span className={`${base} bg-red-50 text-red-800 ring-red-300`} title="Da correggere e rimandare">{ICON.rejected}{info.count === 1 ? 'Rifiutato' : `${info.count} rifiutati`}</span>
     case 'todo': return <span className={`${base} bg-orange-100 text-orange-900 ring-orange-300`} title="Il turnista deve indicare gli interventi o Nessun intervento">{ICON.todo}Da compilare</span>
     case 'nothing': return <span className={`${base} bg-slate-100 text-slate-600 ring-slate-200`}>Nessun intervento</span>
+    case 'notdone': return <span className={`${base} bg-violet-50 text-violet-800 ring-violet-300`} title="Il turnista ha segnalato di non aver svolto il turno: da verificare (calendario ed erogato)">{ICON.rejected}Non svolto</span>
     default: return null
   }
 }

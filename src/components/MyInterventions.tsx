@@ -4,7 +4,9 @@ import { romeNow } from '../lib/dayStatus'
 import { bySlot, resolveTimes, shiftChip, type Intervention, type MyShifts } from '../lib/interventions'
 import { fmtMinutes, recognizedHours, shiftWindow, stampToMin } from '../lib/overtime'
 import { DEFAULT_PARAMS, type Params } from '../lib/types'
-import { addIntervention, clearNoIntervention, declareNoIntervention, deleteIntervention, updateIntervention } from '../lib/useInterventions'
+import { addIntervention, clearNoIntervention, clearNotDone, declareNoIntervention, declareNotDone, deleteIntervention, updateIntervention } from '../lib/useInterventions'
+import type { ConfirmApi, ConfirmShift } from '../lib/confirm'
+import { ConfirmShifts } from './ConfirmShifts'
 import { InterventionChip } from './InterventionChip'
 import { Badge, Button } from './ui'
 
@@ -39,12 +41,26 @@ export function MyInterventions({ data, error, reload, rules }: { data: MyShifts
     if (!data) return null
     const ivBySlot = bySlot(data.interventions)
     const cons = new Set(data.shifts.filter((s) => s.consuntivato).map((s) => s.slot))
-    const todo = data.shifts.filter((s) => !s.consuntivato && shiftChip(s.slot, ivBySlot[s.slot] ?? [], s.noIntervention, stamp).chip === 'todo').map((s) => s.slot)
-    const declaredNone = data.shifts.filter((s) => s.noIntervention && !s.consuntivato).map((s) => s.slot)
+    const todo = data.shifts.filter((s) => !s.consuntivato && shiftChip(s.slot, ivBySlot[s.slot] ?? [], s.noIntervention, stamp, !!s.notDone).chip === 'todo').map((s) => s.slot)
+    // Turni finiti e non consuntivati: la stessa conferma del link della mail
+    const toConfirm: ConfirmShift[] = data.shifts.filter((s) => !s.consuntivato && stamp >= shiftWindow(s.slot).end).map((s) => ({
+      slot: s.slot, noIntervention: s.noIntervention, notDone: s.notDone,
+      interventions: (ivBySlot[s.slot] ?? []).map((x) => ({ id: x.id, start: x.start, end: x.end, note: x.note, status: x.status, rejectReason: x.rejectReason })),
+    }))
     const reportable = data.shifts.filter((s) => !s.consuntivato && stamp >= shiftWindow(s.slot).start).map((s) => s.slot)
     const pick = (st: Intervention['status']) => data.interventions.filter((x) => x.status === st).sort((a, b) => a.start.localeCompare(b.start))
-    return { ivBySlot, cons, todo, declaredNone, reportable, pending: pick('pending'), approved: pick('approved'), rejected: pick('rejected') }
+    return { ivBySlot, cons, todo, toConfirm, reportable, pending: pick('pending'), approved: pick('approved'), rejected: pick('rejected') }
   }, [data, stamp])
+  const api = useMemo<ConfirmApi>(() => {
+    const after = async (p: Promise<unknown>) => { await p; await reload() }
+    return {
+      noInt: (slot) => after(declareNoIntervention(slot)),
+      notDone: (slot, note) => after(declareNotDone(slot, note)),
+      clear: (slot) => after(Promise.all([clearNoIntervention(slot), clearNotDone(slot)])),
+      addIv: (slot, start, end, note) => after(addIntervention(slot, start, end, note)),
+      deleteIv: (id) => after(deleteIntervention(id)),
+    }
+  }, [reload])
 
   if (!data || !view) return error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Interventi non disponibili: {error}</p> : <p className="py-10 text-center text-sm text-slate-500">Caricamento…</p>
   if (!data.me) return <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Il tuo account non è collegato a una scheda del piano: chiedi allo space admin di collegarlo per segnalare gli interventi.</p>
@@ -55,7 +71,7 @@ export function MyInterventions({ data, error, reload, rules }: { data: MyShifts
     setMsg(null)
     try { await fn(); setMsg({ tone: 'ok', text: ok }); setForm(null); await reload() } catch (e) { setMsg({ tone: 'error', text: (e as Error).message }) } finally { setBusy(false) }
   }
-  const tabs: [Tab, string, number][] = [['todo', 'Da compilare', view.todo.length], ['pending', 'In approvazione', view.pending.length], ['approved', 'Approvati', view.approved.length], ['rejected', 'Rifiutati', view.rejected.length]]
+  const tabs: [Tab, string, number][] = [['todo', 'Da confermare', view.todo.length], ['pending', 'In approvazione', view.pending.length], ['approved', 'Approvati', view.approved.length], ['rejected', 'Rifiutati', view.rejected.length]]
 
   const formFor = (slot: string, edit?: Intervention) => form && form.slot === slot && form.edit?.id === edit?.id && (
     <IvForm slot={slot} edit={edit} p={p} busy={busy} onCancel={() => setForm(null)}
@@ -66,7 +82,7 @@ export function MyInterventions({ data, error, reload, rules }: { data: MyShifts
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">Per ogni turno finito indica <strong>Nessun intervento</strong> oppure gli interventi fatti (inizio, fine e una nota). Puoi modificarli o eliminarli finché non vengono approvati; se uno viene rifiutato, correggilo e rimandalo con un commento.</p>
+      <p className="text-sm text-slate-600">Per ogni turno finito rispondi a <strong>Hai svolto questo turno?</strong>: senza interventi, con interventi (inizio, fine e una nota) oppure non svolto. Puoi correggere finché il giorno non è chiuso; gli interventi si modificano finché non vengono approvati e, se uno viene rifiutato, lo correggi e lo rimandi con un commento.</p>
       <div role="tablist" aria-label="Stato" className="flex flex-wrap gap-x-5 border-b border-slate-200 text-sm font-medium">
         {tabs.map(([k, label, count]) => (
           <button key={k} type="button" role="tab" aria-selected={current === k} onClick={() => { setTab(k); setForm(null) }}
@@ -77,38 +93,7 @@ export function MyInterventions({ data, error, reload, rules }: { data: MyShifts
       </div>
       {msg && <p role={msg.tone === 'error' ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-sm ${msg.tone === 'error' ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>{msg.text}</p>}
 
-      {current === 'todo' && (
-        <div className="space-y-3">
-          {view.todo.length === 0 && <p className="text-sm text-slate-500">Nessun turno da compilare.</p>}
-          {view.todo.map((slot) => (
-            <div key={slot} className="rounded-xl border border-orange-200 bg-white p-3 sm:p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <InterventionChip info={{ chip: 'todo', count: 0 }} />
-                <strong className="text-sm text-slate-900">{shiftLabel(slot)}</strong>
-                <span className="ml-auto flex flex-wrap gap-2">
-                  <Button disabled={busy} onClick={() => void run(() => declareNoIntervention(slot), 'Registrato: nessun intervento.')}>Nessun intervento</Button>
-                  <Button variant="primary" disabled={busy} onClick={() => setForm({ slot })}>+ Intervento</Button>
-                </span>
-              </div>
-              {formFor(slot)}
-            </div>
-          ))}
-          {view.declaredNone.length > 0 && (
-            <div className="rounded-xl border border-slate-200 p-3 sm:p-4">
-              <h3 className="text-sm font-semibold text-slate-800">Turni dichiarati senza interventi</h3>
-              <ul className="mt-2 space-y-1.5">
-                {view.declaredNone.map((slot) => (
-                  <li key={slot} className="flex flex-wrap items-center gap-2 text-sm">
-                    <InterventionChip info={{ chip: 'nothing', count: 0 }} />
-                    <span className="text-slate-700">{shiftLabel(slot)}</span>
-                    <button type="button" disabled={busy} onClick={() => void run(() => clearNoIntervention(slot), 'Dichiarazione annullata: il turno torna da compilare.')} className="ml-auto text-xs font-medium text-blue-700 hover:underline">Annulla</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
+      {current === 'todo' && <ConfirmShifts shifts={view.toConfirm} api={api} columns />}
 
       {current === 'pending' && (
         <div className="space-y-3">

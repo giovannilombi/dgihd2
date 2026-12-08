@@ -342,7 +342,7 @@ export function DataHistory({ full, people, load = loadDataChanges }: { full: bo
 
 /* ---------- 3. Attività ---------- */
 
-const GROUPS = [['giorni', 'Conferme dei giorni'], ['interventi', 'Interventi'], ['decisioni', 'Approvazioni e rifiuti'], ['avvisi', 'Avvisi dei cambi']] as const
+const GROUPS = [['giorni', 'Conferme dei giorni'], ['interventi', 'Interventi'], ['decisioni', 'Approvazioni e rifiuti'], ['avvisi', 'Avvisi e solleciti']] as const
 
 export function ActivityHistory({ load = loadActivity }: { load?: typeof loadActivity }) {
   const { data, error, loading, reload } = useLoad(load)
@@ -351,7 +351,7 @@ export function ActivityHistory({ load = loadActivity }: { load?: typeof loadAct
   const { shown, more } = useMore(list.length, 80)
   return (
     <div>
-      <p className="mb-4 text-sm text-slate-600">Giorni segnati erogati, consuntivati e sbloccati; interventi inseriti, modificati ed eliminati, "Nessun intervento", approvazioni e rifiuti; avvisi dei cambi turno.</p>
+      <p className="mb-4 text-sm text-slate-600">Giorni segnati erogati, consuntivati e sbloccati; interventi inseriti, modificati ed eliminati, "Nessun intervento", approvazioni e rifiuti; avvisi dei cambi turno e solleciti a compilare.</p>
       <Toolbar loading={loading} onReload={() => void reload()}>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tipo">
           <button type="button" role="radio" aria-checked={!group} onClick={() => setGroup(null)} className={chip(!group)}>Tutte</button>

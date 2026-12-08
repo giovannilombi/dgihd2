@@ -55,7 +55,7 @@ export interface DataChange {
 export type ActivityKind =
   | 'erogato' | 'consuntivato' | 'sblocco_erogato' | 'sblocco_consuntivato'
   | 'iv_insert' | 'iv_update' | 'iv_delete' | 'iv_approved' | 'iv_rejected' | 'iv_pending' | 'no_int' | 'no_int_clear'
-  | 'notice' | 'notice_skip'
+  | 'notice' | 'notice_skip' | 'reminder' | 'reminder_skip' | 'not_done' | 'not_done_clear'
 export interface ActivityEvent {
   key: string
   at: string
@@ -360,8 +360,9 @@ export function describeData(d: DataChange, ctx: DataCtx): { title: string; line
 export const ACTIVITY_GROUP: Record<ActivityKind, 'giorni' | 'interventi' | 'decisioni' | 'avvisi'> = {
   erogato: 'giorni', consuntivato: 'giorni', sblocco_erogato: 'giorni', sblocco_consuntivato: 'giorni',
   iv_insert: 'interventi', iv_update: 'interventi', iv_delete: 'interventi', no_int: 'interventi', no_int_clear: 'interventi',
+  not_done: 'interventi', not_done_clear: 'interventi',
   iv_approved: 'decisioni', iv_rejected: 'decisioni', iv_pending: 'decisioni',
-  notice: 'avvisi', notice_skip: 'avvisi',
+  notice: 'avvisi', notice_skip: 'avvisi', reminder: 'avvisi', reminder_skip: 'avvisi',
 }
 
 const span = (start: string | null, end: string | null) => {
@@ -375,7 +376,7 @@ export function describeActivity(e: ActivityEvent): { title: string; detail: str
   const shift = e.slot ? slotLabel(e.slot) : e.day ? fmtDay(e.day) : ''
   const iv = `${e.personName ?? 'persona eliminata'} · turno ${shift}${span(e.start, e.end)}`
   switch (e.kind) {
-    case 'erogato': return { title: `Giorno segnato erogato: ${shift}`, detail: '' }
+    case 'erogato': return { title: `Giorno segnato erogato: ${shift}`, detail: e.note ?? '' }
     case 'consuntivato': return { title: `Giorno consuntivato: ${shift}`, detail: '' }
     case 'sblocco_erogato': return { title: `Sbloccato (da erogato ad aperto): ${shift}`, detail: e.note ? `Motivo: ${e.note}` : '' }
     case 'sblocco_consuntivato': return { title: `Sbloccato (da consuntivato a erogato): ${shift}`, detail: e.note ? `Motivo: ${e.note}` : '' }
@@ -387,7 +388,11 @@ export function describeActivity(e: ActivityEvent): { title: string; detail: str
     case 'iv_pending': return { title: 'Intervento riportato in approvazione', detail: iv }
     case 'no_int': return { title: '"Nessun intervento" dichiarato', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}` }
     case 'no_int_clear': return { title: '"Nessun intervento" ritirato', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}` }
+    case 'not_done': return { title: 'Turno segnalato come non svolto', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}${e.note ? ` · «${e.note}»` : ''}` }
+    case 'not_done_clear': return { title: 'Segnalazione "non svolto" ritirata', detail: `${e.personName ?? 'persona eliminata'} · turno ${shift}` }
     case 'notice': return { title: `Cambi turno comunicati via mail a ${e.personName ?? 'persona eliminata'}`, detail: e.note ?? '' }
     case 'notice_skip': return { title: `Cambi turno segnati come già comunicati a ${e.personName ?? 'persona eliminata'} (senza mail)`, detail: e.note ?? '' }
+    case 'reminder': return { title: `Sollecito a compilare inviato via mail a ${e.personName ?? 'persona eliminata'}`, detail: e.note ?? '' }
+    case 'reminder_skip': return { title: `Sollecito a compilare segnato come già fatto a ${e.personName ?? 'persona eliminata'} (senza mail)`, detail: e.note ?? '' }
   }
 }

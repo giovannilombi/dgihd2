@@ -159,15 +159,16 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
   }
   const closeMonth = async (month: string) => { const n = await consuntivaMonth(month); await reloadDays(); return n }
   // Interventi: tutti per chi legge il consuntivo; i propri per chi è collegato a una scheda del piano
-  const { ivs, noInt } = useInterventions(canReadPlan(role))
+  const { ivs, noInt, notDone } = useInterventions(canReadPlan(role))
+  const notDoneSlots = useMemo(() => new Set([...notDone].filter(([sid, x]) => data.assignments[sid] === x.personId).map(([sid]) => sid)), [notDone, data.assignments])
   const mine = useMyShifts(true)
   const myPersonId = mine.data?.me?.id ?? null
   const ivBySlot = bySlot(ivs)
-  const ivChip = canReadPlan(role) ? (sid: string) => { const info = shiftChip(sid, ivBySlot[sid] ?? [], noInt.has(sid), romeNow()); return info.chip === 'future' || info.chip === 'running' ? null : info } : undefined
+  const ivChip = canReadPlan(role) ? (sid: string) => { const info = shiftChip(sid, ivBySlot[sid] ?? [], noInt.has(sid), romeNow(), notDone.get(sid)?.personId === data.assignments[sid]); return info.chip === 'future' || info.chip === 'running' ? null : info } : undefined
   const pendingCount = ivs.filter((x) => x.status === 'pending').length
   // I miei interventi: turni da compilare e interventi rifiutati da correggere
   const myIvBySlot = bySlot(mine.data?.interventions ?? [])
-  const myTodo = (mine.data?.shifts ?? []).filter((s) => !s.consuntivato && shiftChip(s.slot, myIvBySlot[s.slot] ?? [], s.noIntervention, romeNow()).chip === 'todo').length
+  const myTodo = (mine.data?.shifts ?? []).filter((s) => !s.consuntivato && shiftChip(s.slot, myIvBySlot[s.slot] ?? [], s.noIntervention, romeNow(), !!s.notDone).chip === 'todo').length
     + (mine.data?.interventions ?? []).filter((x) => x.status === 'rejected').length
   /**
    * Auto-compilazione: in pagina se l'utente vede tutte le RAL e non ci sono RAL Q/, altrimenti sul
@@ -317,7 +318,7 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
     ),
     riepilogo: canReadFull(role) ? (
       <Section id="riepilogo" title="Riepilogo turni e interventi" subtitle="Per persona: turni per categoria e ore di intervento per fascia. Da qui si consuntiva il mese e si esporta per l'ufficio paghe.">
-        <HoursSummary people={data.people} assignments={data.assignments} params={data.params} days={days} interventions={ivs} noInt={noInt}
+        <HoursSummary people={data.people} assignments={data.assignments} params={data.params} days={days} interventions={ivs} noInt={noInt} notDone={notDoneSlots}
           defaultTeam={role === 'director' ? profile.team : null} lockedTeam={summaryTeamLock(profile)} canCloseMonth={editable || role === 'hr'} onCloseMonth={closeMonth} />
       </Section>
     ) : null,
@@ -339,7 +340,7 @@ function Main({ profile, onLogout, onChangePassword }: { profile: Profile; onLog
     ),
     interventi: canReadPlan(role) ? (
       <Section id="interventi" title="Interventi in reperibilità" subtitle="Dichiarati dai turnisti; li approvano o rifiutano i Director del team della persona, i PM e lo space admin. Si pagano come straordinario CCNL, in aggiunta a indennità e gettone.">
-        <InterventionsReview ivs={ivs} noInt={noInt} people={data.people} assignments={data.assignments} params={data.params} me={me} myPersonId={myPersonId} teams={teams} />
+        <InterventionsReview ivs={ivs} noInt={noInt} notDone={notDone} people={data.people} assignments={data.assignments} params={data.params} me={me} myPersonId={myPersonId} teams={teams} days={days} appUrl={`${location.origin}${location.pathname}`} />
       </Section>
     ) : null,
     miei: myPersonId ? (

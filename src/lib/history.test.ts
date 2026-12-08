@@ -118,3 +118,19 @@ describe('avvisi dei cambi', () => {
     expect(describeActivity({ ...base, kind: 'notice_skip' }).title).toBe('Cambi turno segnati come già comunicati a Mario Rossi (senza mail)')
   })
 })
+
+describe('solleciti a compilare', () => {
+  it('nello Storico con persona e turni', () => {
+    const base = { key: 'k', at: '2026-12-08T09:00:00Z', userName: 'Paolo', day: null, slot: null, personName: 'Mario Rossi', start: null, end: null, note: 'Lun 7 Dic · Notte' }
+    expect(describeActivity({ ...base, kind: 'reminder' })).toEqual({ title: 'Sollecito a compilare inviato via mail a Mario Rossi', detail: 'Lun 7 Dic · Notte' })
+    expect(describeActivity({ ...base, kind: 'reminder_skip' }).title).toBe('Sollecito a compilare segnato come già fatto a Mario Rossi (senza mail)')
+  })
+})
+
+describe('conferma dei turni nello Storico', () => {
+  const base = { key: 'k', at: '2026-12-08T09:00:00Z', userName: 'Anna Prova (dal link)', day: '2026-12-07', slot: '2026-12-07|N', personName: 'Anna Prova', start: null, end: null, note: 'scambiato con un collega' }
+  it('non svolto e giorno erogato in automatico', () => {
+    expect(describeActivity({ ...base, kind: 'not_done' })).toEqual({ title: 'Turno segnalato come non svolto', detail: 'Anna Prova · turno Lun 7 Dic · Notte · «scambiato con un collega»' })
+    expect(describeActivity({ ...base, kind: 'erogato', slot: null, note: 'Turni confermati da Anna Prova' })).toEqual({ title: 'Giorno segnato erogato: Lun 7 Dic', detail: 'Turni confermati da Anna Prova' })
+  })
+})
