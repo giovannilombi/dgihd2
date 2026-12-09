@@ -32,6 +32,10 @@ export function todoByPerson(todo: { sid: string; person: Person }[], days: DayS
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
+/** Perché confermare: solo un'informazione, senza toni di avvertimento. */
+export const CONFIRM_WHY =
+  'La conferma serve a consuntivare correttamente la reperibilità e gli eventuali interventi, e quindi a calcolare correttamente i compensi. I turni non confermati potrebbero non rientrare nel calcolo.'
+
 /**
  * Mail di sollecito: solo i turni della persona e, con `link`, il suo link personale per confermarli
  * (sostituito da ogni nuova comunicazione). Senza link, l'indirizzo dell'app.
@@ -49,9 +53,11 @@ export function reminderEmail(t: PersonTodo, email: string | undefined, appUrl: 
           `Conferma se ${one ? "l'hai svolto" : 'li hai svolti'} e indica gli interventi fatti oppure "Nessun intervento" da questo link:`,
           confirmUrl(appUrl, link.token),
           '',
+          CONFIRM_WHY,
+          '',
           `Il link è personale${link.expiresAt ? ` e vale fino al ${fmtExpiry(link.expiresAt)}` : ''}. Ogni nuova comunicazione lo sostituisce: se non funziona, cerca la mail più recente oppure accedi alla tua area personale e conferma i turni da lì.`,
         ]
-      : [`Conferma se ${one ? "l'hai svolto" : 'li hai svolti'} e indica gli interventi fatti oppure "Nessun intervento" nella tua area personale: ${appUrl}`]),
+      : [`Conferma se ${one ? "l'hai svolto" : 'li hai svolti'} e indica gli interventi fatti oppure "Nessun intervento" nella tua area personale: ${appUrl}`, '', CONFIRM_WHY, '']),
     'In caso di problemi rivolgiti al tuo referente.',
     ...MAIL_FOOTER,
   ]

@@ -34,6 +34,8 @@ describe('solleciti a compilare', () => {
       'Conferma se li hai svolti e indica gli interventi fatti oppure "Nessun intervento" da questo link:',
       `https://example.com/app/#/conferma/${token}`,
       '',
+      'La conferma serve a consuntivare correttamente la reperibilità e gli eventuali interventi, e quindi a calcolare correttamente i compensi. I turni non confermati potrebbero non rientrare nel calcolo.',
+      '',
       'Il link è personale e vale fino al 22 dicembre. Ogni nuova comunicazione lo sostituisce: se non funziona, cerca la mail più recente oppure accedi alla tua area personale e conferma i turni da lì.',
       'In caso di problemi rivolgiti al tuo referente.',
       '',
@@ -47,7 +49,8 @@ describe('solleciti a compilare', () => {
     expect(one.to).toBe('')
     expect(one.subject).toBe('Reperibilità: conferma il turno terminato')
     expect(one.body).toContain('questo turno di reperibilità è terminato ma non è ancora stato confermato:')
-    expect(one.body).toContain(`Conferma se l'hai svolto e indica gli interventi fatti oppure "Nessun intervento" nella tua area personale: https://example.com/app/`)
+    expect(one.body).toContain(`Conferma se l'hai svolto e indica gli interventi fatti oppure "Nessun intervento" nella tua area personale: https://example.com/app/\n\nLa conferma serve a consuntivare`)
+    expect(one.body).toContain('non rientrare nel calcolo.\n\nIn caso di problemi')
     expect(reminderSummary(a)).toBe('Mar 1 Dic · Notte; Lun 7 Dic · Notte')
   })
 
